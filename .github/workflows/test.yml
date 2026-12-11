@@ -1,0 +1,77 @@
+name: Test action
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          platform: android
+          working-directory: example
+          test-command: npx mobilewright test --project android --reporter html,junit
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          platform: ios
+          working-directory: example
+          test-command: npx mobilewright test --project ios --reporter html,junit
+
+  failing-tests:
+    runs-on: ubuntu-latest
+    env:
+      EXPECT_FAIL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        uses: ./
+        continue-on-error: true
+        with:
+          platform: android
+          working-directory: example
+          test-command: npx mobilewright test --project android --reporter html,junit
+          report-name: mobilewright-report-failing
+      - name: The action fails when tests fail, but still writes results
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+          JUNIT: ${{ steps.run.outputs.junit-path }}
+          REPORT: ${{ steps.run.outputs.report-path }}
+        run: |
+          test "$OUTCOME" = failure || { echo "expected failure, got $OUTCOME"; exit 1; }
+          test -f "$JUNIT" || { echo "missing $JUNIT"; exit 1; }
+          grep -q 'deliberately fails' "$JUNIT"
+          test -f "$REPORT/index.html" || { echo "missing $REPORT/index.html"; exit 1; }
+
+  mismatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        uses: ./
+        continue-on-error: true
+        with:
+          platform: ios
+          working-directory: example
+      - name: iOS on an ubuntu runner is rejected
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: test "$OUTCOME" = failure
