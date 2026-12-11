@@ -42,6 +42,42 @@ export function parseJUnit(xml) {
 
 const cell = (s) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
 
+// The meaningful lines of an error: no blanks, no "[project] › title ───" header.
+const errorLines = (message) =>
+  message
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^\[.*›.*─+$/.test(l));
+
+// GitHub workflow-command escaping (data, and properties which also escape , and :).
+const escData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escProp = (s) => escData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+// First stack frame outside node_modules: the line in the user's test.
+function testLocation(message, workspace) {
+  for (const [, file, line] of message.matchAll(/at (?:[^\n(]*\()?(\/[^\s():]+):(\d+):\d+/g)) {
+    if (file.includes('/node_modules/')) continue;
+    const rel = workspace && file.startsWith(`${workspace}/`) ? file.slice(workspace.length + 1) : file;
+    return { file: rel, line };
+  }
+  return null;
+}
+
+const MAX_ANNOTATIONS = 10;
+
+export function renderAnnotations(result, { workspace = '' } = {}) {
+  const lines = result.failures.slice(0, MAX_ANNOTATIONS).map((f) => {
+    const loc = testLocation(f.message, workspace);
+    const props = [loc && `file=${escProp(loc.file)}`, loc && `line=${loc.line}`, `title=${escProp(`${f.suite} › ${f.name}`)}`]
+      .filter(Boolean)
+      .join(',');
+    return `::error ${props}::${escData(errorLines(f.message)[0] ?? 'Test failed')}`;
+  });
+  const rest = result.failures.length - MAX_ANNOTATIONS;
+  if (rest > 0) lines.push(`::notice::${rest} more failed tests are listed in the job summary and HTML report.`);
+  return lines;
+}
+
 export function renderSummary({ result, platform, reportUrl, shard = '' }) {
   const lines = [`## MobileWright — ${platform}${shard ? ` (shard ${shard})` : ''}`, ''];
   if (!result) {
@@ -64,12 +100,7 @@ export function renderSummary({ result, platform, reportUrl, shard = '' }) {
     if (result.failures.length > 0) {
       lines.push('', '### Failed tests', '', '| Test | Error |', '|---|---|');
       for (const f of result.failures) {
-        const error = f.message
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter((l) => l && !/^\[.*›.*─+$/.test(l))
-          .slice(0, 3)
-          .join('\n');
+        const error = errorLines(f.message).slice(0, 3).join('\n');
         lines.push(`| ${cell(`${f.suite} › ${f.name}`)} | ${cell(error)} |`);
       }
     }
@@ -79,9 +110,10 @@ export function renderSummary({ result, platform, reportUrl, shard = '' }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { JUNIT_PATH = '', PLATFORM = '', SHARD = '', REPORT_URL = '', GITHUB_STEP_SUMMARY } = process.env;
+  const { JUNIT_PATH = '', PLATFORM = '', SHARD = '', REPORT_URL = '', GITHUB_STEP_SUMMARY, GITHUB_WORKSPACE = '' } = process.env;
   const result = JUNIT_PATH && existsSync(JUNIT_PATH) ? parseJUnit(readFileSync(JUNIT_PATH, 'utf8')) : null;
   const md = renderSummary({ result, platform: PLATFORM, reportUrl: REPORT_URL, shard: SHARD });
   if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, md);
   else process.stdout.write(md);
+  if (result) for (const line of renderAnnotations(result, { workspace: GITHUB_WORKSPACE })) console.log(line);
 }
