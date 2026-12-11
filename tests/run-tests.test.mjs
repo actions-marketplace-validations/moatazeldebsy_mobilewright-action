@@ -45,3 +45,18 @@ test('passes the test exit code through', () => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
   assert.equal(run(dir, { TEST_COMMAND: 'exit 4' }).status, 4);
 });
+
+test('prints a header with platform, device and shard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const r = run(dir, { TEST_COMMAND: 'true', PLATFORM: 'ios', DEVICE_INFO: 'iPhone 17 (iOS 26.1)', SHARD: '1/2' });
+  assert.match(r.stdout, /MobileWright run: platform=ios device=iPhone 17 \(iOS 26\.1\) shard=1\/2 node=v\d+/);
+});
+
+test('runs mobilewright doctor first when the run has debug logging on', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  writeFileSync(join(dir, 'npx'), `#!/bin/sh\necho "npx $@" >> "${join(dir, 'npx.log')}"\n`, { mode: 0o755 });
+  const r = spawnSync('bash', [script], { cwd: dir, encoding: 'utf8',
+    env: { PATH: `${dir}:${process.env.PATH}`, TEST_COMMAND: 'true', RUNNER_DEBUG: '1', PLAYWRIGHT_JUNIT_OUTPUT_FILE: join(dir, 'j.xml') } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(join(dir, 'npx.log'), 'utf8'), /npx --no-install mobilewright doctor/);
+});

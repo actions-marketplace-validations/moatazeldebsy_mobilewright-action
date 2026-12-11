@@ -45,3 +45,18 @@ test('the shard is passed on to the test command', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(dir, 'shard.txt'), 'utf8').trim(), '--shard=3/4');
 });
+
+test('saves logcat to DEVICE_LOGS_DIR when tests fail, keeping the exit code', () => {
+  const { dir, log } = setup();
+  const logs = join(dir, 'device logs');
+  const r = run(dir, { TEST_COMMAND: 'exit 1', DEVICE_LOGS_DIR: logs });
+  assert.equal(r.status, 1);
+  assert.match(readFileSync(log, 'utf8'), /^logcat -d$/m);
+  assert.ok(existsSync(join(logs, 'logcat.txt')));
+});
+
+test('does not collect logcat when tests pass', () => {
+  const { dir, log } = setup();
+  assert.equal(run(dir, { TEST_COMMAND: 'true', DEVICE_LOGS_DIR: join(dir, 'logs') }).status, 0);
+  assert.ok(!existsSync(log));
+});

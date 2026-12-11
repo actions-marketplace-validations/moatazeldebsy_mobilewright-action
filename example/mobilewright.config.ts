@@ -5,6 +5,8 @@ import { MobileNextDriver } from '@mobilewright/driver-mobilenext';
 const config: MobilewrightConfig = {
   testDir: './tests',
   timeout: 60_000,
+  // Simulators on CI runners are sometimes slow right after boot; retry once there.
+  retries: process.env.CI ? 1 : 0,
   projects: [
     { name: 'android', use: { platform: 'android', bundleId: 'com.android.settings', deviceType: 'emulator' } },
     { name: 'ios', use: { platform: 'ios', bundleId: 'com.apple.Preferences', deviceType: 'simulator' } },
