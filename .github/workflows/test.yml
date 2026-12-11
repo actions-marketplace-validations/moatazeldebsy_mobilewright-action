@@ -10,8 +10,8 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm test
@@ -19,7 +19,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./
         with:
           platform: android
@@ -29,7 +29,7 @@ jobs:
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./
         with:
           platform: ios
@@ -41,7 +41,7 @@ jobs:
     env:
       EXPECT_FAIL: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: run
         uses: ./
         continue-on-error: true
@@ -64,7 +64,7 @@ jobs:
   mismatch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: run
         uses: ./
         continue-on-error: true
@@ -79,7 +79,7 @@ jobs:
   shard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./
         with:
           platform: android
@@ -101,7 +101,7 @@ jobs:
     env:
       MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Skip without a Mobile Next API key
         if: env.MOBILENEXT_API_KEY == ''
         run: echo "::notice::MOBILENEXT_API_KEY secret not set, skipping the cloud test."

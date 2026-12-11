@@ -114,10 +114,12 @@ runs:
         MODE: start
         IOS_DEVICE: ${{ inputs.ios-device }}
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
         cache: ${{ steps.paths.outputs.npm-cache }}
+        # caching is controlled by this action's cache input only
+        package-manager-cache: false
         cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
     - name: Install dependencies
@@ -187,7 +189,7 @@ runs:
     - name: Restore Android emulator snapshot
       id: avd-cache
       if: inputs.platform == 'android' && inputs.android-avd-cache == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.android/avd/*
@@ -210,7 +212,7 @@ runs:
     # Saved right away (not at job end), so a run with failing tests still caches it.
     - name: Save Android emulator snapshot
       if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           ~/.android/avd/*
@@ -240,7 +242,7 @@ runs:
     - name: Upload HTML report
       id: upload
       if: ${{ !cancelled() && steps.paths.outcome == 'success' && inputs.upload-report == 'true' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ steps.paths.outputs.artifact }}
         path: ${{ steps.paths.outputs.report-path }}

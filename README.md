@@ -44,7 +44,7 @@ jobs:
           - { os: macos-latest,  platform: ios }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: moatazeldebsy/mobilewright-action@v1
         with:
           platform: ${{ matrix.platform }}
@@ -55,7 +55,7 @@ Android only, installing an `.apk` built earlier in the job:
 ```yaml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # ... build your app ...
       - uses: moatazeldebsy/mobilewright-action@v1
         with:
@@ -91,7 +91,7 @@ export default defineConfig(config);
 ```yaml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: moatazeldebsy/mobilewright-action@v1
         with:
           platform: mobilenext
@@ -122,7 +122,7 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: moatazeldebsy/mobilewright-action@v1
         with:
           platform: android
@@ -145,18 +145,18 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: all-blob-reports
           pattern: mobilewright-report-*
           merge-multiple: true
       - run: npx mobilewright merge-reports --reporter html ./all-blob-reports
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mobilewright-report-merged
           path: mobilewright-report/
@@ -171,6 +171,11 @@ With Mobile Next Cloud the devices run elsewhere, so one runner can drive many. 
 - Android `aosp_atd` or `google_atd` targets (API 30+) are lighter test images that boot faster: `android-target: google_atd`.
 - iOS simulators need macOS runners, which are slower and cost more. If you have a cloud plan, iOS tests on real devices can run from `ubuntu-latest`.
 - The first iOS run on a fresh runner spends a few minutes on simulator first-boot setup. That's GitHub's macOS image, not your tests.
+
+## Requirements
+
+- GitHub-hosted runners: `ubuntu-latest` (Android, Mobile Next Cloud) or `macos-latest` (iOS).
+- Self-hosted runners: Actions Runner 2.327.1 or newer (the actions used here run on Node.js 24).
 
 ## Inputs
 
