@@ -49,6 +49,8 @@ export function renderSummary({ result, platform, reportUrl, shard = '' }) {
       '⚠️ No JUnit results found, so there is nothing to summarize.',
       '',
       'Run the tests with `--reporter html,junit` (the default `test-command`) to get this summary.',
+      '',
+      "If the tests didn't run, check the errors in the earlier steps.",
     );
   } else {
     const icon = result.failed > 0 ? '❌' : '✅';

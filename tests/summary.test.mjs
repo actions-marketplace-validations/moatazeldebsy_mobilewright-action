@@ -50,6 +50,7 @@ test('renderSummary without results explains how to get them', () => {
   const md = renderSummary({ result: null, platform: 'android', reportUrl: '' });
   assert.match(md, /No JUnit results found/);
   assert.match(md, /--reporter html,junit/);
+  assert.match(md, /If the tests didn't run, check the errors in the earlier steps/);
 });
 
 test('CLI appends to GITHUB_STEP_SUMMARY and exits 0 when the file is missing', () => {

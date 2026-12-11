@@ -84,14 +84,17 @@ jobs:
         with:
           platform: android
           working-directory: example
-          test-command: npx mobilewright test --project android --reporter html,junit
+          # multi-line on purpose: the trailing newline must not break --shard
+          test-command: |
+            npx mobilewright test --project android --reporter html,junit
           shard: 1/2
+          report-name: custom-report
       - name: The shard's report has its own artifact name
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tee names.txt
-          grep -qx 'mobilewright-report-android-shard-1-of-2' names.txt
+          grep -qx 'custom-report-shard-1-of-2' names.txt
 
   cloud:
     runs-on: ubuntu-latest

@@ -17,7 +17,7 @@ function setup() {
 }
 
 const run = (dir, env) => spawnSync('bash', [script], {
-  cwd: dir, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, APP: '', ...env },
+  cwd: dir, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, APP: '', SHARD: '', PLAYWRIGHT_JUNIT_OUTPUT_FILE: join(dir, 'junit.xml'), ...env },
 });
 
 test('installs the apk with adb, then runs the test command', () => {
@@ -37,4 +37,11 @@ test('skips install when no app is given', () => {
 test('the test command exit code is passed through', () => {
   const { dir } = setup();
   assert.equal(run(dir, { TEST_COMMAND: 'exit 3' }).status, 3);
+});
+
+test('the shard is passed on to the test command', () => {
+  const { dir } = setup();
+  const r = run(dir, { TEST_COMMAND: `bash -c 'echo "$@" > shard.txt' rec`, SHARD: '3/4' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(dir, 'shard.txt'), 'utf8').trim(), '--shard=3/4');
 });

@@ -129,7 +129,7 @@ jobs:
           shard: ${{ matrix.shard }}/3
 ```
 
-For balanced shards, set `fullyParallel: true` in your config. To get one combined HTML report, use MobileWright's blob reporter and merge the shards in a follow-up job:
+`--shard=N/M` is added to the end of `test-command`, so keep the mobilewright call last (for npm scripts use `npm test --`). For balanced shards, set `fullyParallel: true` in your config. To get one combined HTML report, use MobileWright's blob reporter and merge the shards in a follow-up job:
 
 ```yaml
       # in the test job: report blobs instead of HTML
@@ -184,7 +184,7 @@ With Mobile Next Cloud the devices run elsewhere, so one runner can drive many. 
 | `working-directory` | `.` | Folder with your `mobilewright.config` file |
 | `node-version` | `24` | Node.js version (MobileWright needs 22.12 or newer) |
 | `install-command` | `npm ci` | Installs your project dependencies |
-| `test-command` | `npx mobilewright test --reporter html,junit` | Runs the tests. Keep the `junit` reporter for the summary |
+| `test-command` | `npx mobilewright test --reporter html,junit` | Runs the tests. Keep the `junit` reporter for the summary. With `shard`, it must end with the mobilewright call (`npm test --` works, `npm test` doesn't), because `--shard` is added at the end |
 | `summary` | `true` | Write the results to the job summary |
 | `app` | | App to install first, relative to `working-directory`. Android: `.apk`. iOS: simulator `.app` or a `.zip` of one (an `.ipa` can't be installed on a simulator) |
 | `android-api-level` | `34` | Android emulator API level |

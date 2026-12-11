@@ -31,7 +31,7 @@ inputs:
     description: 'Command that installs your project dependencies.'
     default: 'npm ci'
   test-command:
-    description: 'Command that runs the tests. Keep the junit reporter for the job summary.'
+    description: 'Command that runs the tests. Keep the junit reporter for the job summary. With shard, it must end with the mobilewright call (e.g. `npm test --`), since --shard is added at the end.'
     default: 'npx mobilewright test --reporter html,junit'
   summary:
     description: 'Write the results to the job summary.'
@@ -94,19 +94,13 @@ runs:
         echo "MW_ACTION_PATH=$GITHUB_ACTION_PATH" >> "$GITHUB_ENV"
         echo "junit-path=$PWD/mobilewright-results/junit.xml" >> "$GITHUB_OUTPUT"
         echo "report-path=$PWD/$REPORT_PATH" >> "$GITHUB_OUTPUT"
-        cmd="$TEST_COMMAND"
         name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
-        if [[ -n "$SHARD" ]]; then
-          cmd="$cmd --shard=$SHARD"
-          [[ -n "$REPORT_NAME" ]] || name="$name-shard-${SHARD%/*}-of-${SHARD#*/}"
-        fi
-        echo "test-cmd=$cmd" >> "$GITHUB_OUTPUT"
+        if [[ -n "$SHARD" ]]; then name="$name-shard-${SHARD%/*}-of-${SHARD#*/}"; fi
         echo "artifact=$name" >> "$GITHUB_OUTPUT"
         if [[ "$CACHE" == "true" && -f package-lock.json ]]; then echo "npm-cache=npm" >> "$GITHUB_OUTPUT"; fi
       env:
         REPORT_PATH: ${{ inputs.report-path }}
         REPORT_NAME: ${{ inputs.report-name }}
-        TEST_COMMAND: ${{ inputs.test-command }}
         PLATFORM: ${{ inputs.platform }}
         SHARD: ${{ inputs.shard }}
         CACHE: ${{ inputs.cache }}
@@ -163,9 +157,10 @@ runs:
       if: inputs.platform == 'ios'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: bash -c "$TEST_COMMAND"
+      run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
       env:
-        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        SHARD: ${{ inputs.shard }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
 
     # ── Mobile Next Cloud ──────────────────────────────────
@@ -173,9 +168,10 @@ runs:
       if: inputs.platform == 'mobilenext'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: bash -c "$TEST_COMMAND"
+      run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
       env:
-        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        SHARD: ${{ inputs.shard }}
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
 
@@ -191,7 +187,7 @@ runs:
     - name: Restore Android emulator snapshot
       id: avd-cache
       if: inputs.platform == 'android' && inputs.android-avd-cache == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/.android/avd/*
@@ -211,12 +207,23 @@ runs:
         disable-animations: false
         script: echo "Created emulator snapshot for caching."
 
+    # Saved right away (not at job end), so a run with failing tests still caches it.
+    - name: Save Android emulator snapshot
+      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: ${{ steps.avd-cache.outputs.cache-primary-key }}
+
     - name: Run MobileWright tests (Android emulator)
       if: inputs.platform == 'android'
       uses: reactivecircus/android-emulator-runner@v2
       env:
         APP: ${{ inputs.app }}
-        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        SHARD: ${{ inputs.shard }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
       with:
         api-level: ${{ inputs.android-api-level }}
@@ -232,7 +239,7 @@ runs:
     # ── Reporting ──────────────────────────────────────────
     - name: Upload HTML report
       id: upload
-      if: ${{ !cancelled() && inputs.upload-report == 'true' }}
+      if: ${{ !cancelled() && steps.paths.outcome == 'success' && inputs.upload-report == 'true' }}
       uses: actions/upload-artifact@v4
       with:
         name: ${{ steps.paths.outputs.artifact }}
@@ -240,7 +247,7 @@ runs:
         if-no-files-found: warn
 
     - name: Write job summary
-      if: ${{ !cancelled() && inputs.summary == 'true' }}
+      if: ${{ !cancelled() && steps.paths.outcome == 'success' && inputs.summary == 'true' }}
       shell: bash
       run: node "$MW_ACTION_PATH/scripts/summary.mjs"
       env:
