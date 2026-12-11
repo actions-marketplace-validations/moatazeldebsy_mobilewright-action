@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # Works out paths and artifact names for the rest of the action. Run from working-directory.
-# Env: PLATFORM, REPORT_PATH, REPORT_NAME, SHARD, CACHE, RUNNER_TEMP, RUNNER_DEBUG
-# Writes to $GITHUB_OUTPUT: junit-path, report-path, artifact, logs-artifact, logs-dir, npm-cache
+# Env: PLATFORM, REPORT_PATH, REPORT_NAME, SHARD, CACHE, RUNNER_TEMP, RUNNER_DEBUG,
+#      AVD_CONFIG (api-target-arch-profile), ANDROID_HOME, ImageOS, ImageVersion
+# Writes to $GITHUB_OUTPUT: junit-path, report-path, artifact, logs-artifact, logs-dir, npm-cache, avd-key
 set -euo pipefail
+
+# Emulator snapshots can break when the runner image or emulator changes, so both go in the key.
+avd_key() {
+  local emu=unknown props="${ANDROID_HOME:-}/emulator/source.properties"
+  if [[ -f "$props" ]]; then emu="$(sed -n 's/^Pkg.Revision=//p' "$props")"; fi
+  echo "mobilewright-avd-${AVD_CONFIG:-}-${ImageOS:-unknown}-${ImageVersion:-unknown}-emu${emu:-unknown}"
+}
 
 name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
 logs="${REPORT_NAME:+$REPORT_NAME-device-logs}"
@@ -20,6 +28,7 @@ fi
   echo "logs-artifact=$logs"
   echo "logs-dir=$RUNNER_TEMP/mobilewright-device-logs"
   if [[ "${CACHE:-}" == "true" && -f package-lock.json ]]; then echo "npm-cache=npm"; fi
+  echo "avd-key=$(avd_key)"
 } >> "$GITHUB_OUTPUT"
 
 # "Re-run with debug logging" also turns on MobileWright's own debug output.

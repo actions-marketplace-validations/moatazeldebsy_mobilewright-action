@@ -35,7 +35,9 @@ test('start boots the picked simulator and writes udid and device', () => {
   const r = run(dir, { MODE: 'start' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(calls(dir).trim(), 'simctl boot I17-26');
-  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'udid=I17-26\ndevice=iPhone 17 (iOS 26.1)\n');
+  const out = readFileSync(join(dir, 'out'), 'utf8');
+  assert.match(out, /^udid=I17-26$/m);
+  assert.match(out, /^device=iPhone 17 \(iOS 26\.1\)$/m);
 });
 
 test('start does not boot a simulator that is already booted', () => {
@@ -67,4 +69,10 @@ test('an unknown MODE fails', () => {
   const r = run(setup(), { MODE: 'boot' });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /::error::MODE must be 'start' or 'wait'/);
+});
+
+test('start records when the simulator was booted', () => {
+  const dir = setup();
+  assert.equal(run(dir, { MODE: 'start' }).status, 0);
+  assert.match(readFileSync(join(dir, 'out'), 'utf8'), /^booted-at=\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/m);
 });

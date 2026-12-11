@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,4 +55,18 @@ test('npm cache only with cache=true and a package-lock.json', () => {
 test('debug logging turns on MobileWright debug output', () => {
   assert.match(run({ RUNNER_DEBUG: '1' }).env, /^DEBUG=mw:\*$/m);
   assert.doesNotMatch(run().env, /DEBUG=/);
+});
+
+test('the emulator snapshot cache key includes the runner image and emulator versions', () => {
+  const sdk = mkdtempSync(join(tmpdir(), 'sdk-'));
+  mkdirSync(join(sdk, 'emulator'));
+  writeFileSync(join(sdk, 'emulator', 'source.properties'), 'Pkg.Desc=Android Emulator\nPkg.Revision=35.2.10\n');
+  const { outputs } = run({ ANDROID_HOME: sdk, ImageOS: 'ubuntu24', ImageVersion: '20261208.1',
+    AVD_CONFIG: '34-google_apis-x86_64-pixel_6' });
+  assert.equal(outputs['avd-key'], 'mobilewright-avd-34-google_apis-x86_64-pixel_6-ubuntu24-20261208.1-emu35.2.10');
+});
+
+test('the cache key still works without an Android SDK or image info', () => {
+  const { outputs } = run({ AVD_CONFIG: '34-google_apis-x86_64-pixel_6' });
+  assert.equal(outputs['avd-key'], 'mobilewright-avd-34-google_apis-x86_64-pixel_6-unknown-unknown-emuunknown');
 });

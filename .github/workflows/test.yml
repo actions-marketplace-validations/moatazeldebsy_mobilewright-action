@@ -26,6 +26,19 @@ jobs:
           working-directory: example
           test-command: npx mobilewright test --project android --reporter html,junit
 
+  # Probe: does the Android emulator work on Arm Linux runners? Reported, not required.
+  android-arm:
+    runs-on: ubuntu-24.04-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          platform: android
+          working-directory: example
+          android-arch: arm64-v8a
+          test-command: npx mobilewright test --project android --reporter html,junit
+
   ios:
     runs-on: macos-latest
     steps:

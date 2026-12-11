@@ -99,6 +99,7 @@ runs:
         REPORT_NAME: ${{ inputs.report-name }}
         SHARD: ${{ inputs.shard }}
         CACHE: ${{ inputs.cache }}
+        AVD_CONFIG: ${{ inputs.android-api-level }}-${{ inputs.android-target }}-${{ inputs.android-arch }}-${{ inputs.android-profile }}
 
     - name: Start iOS simulator
       id: ios
@@ -193,7 +194,7 @@ runs:
         path: |
           ~/.android/avd/*
           ~/.android/adb*
-        key: mobilewright-avd-${{ inputs.android-api-level }}-${{ inputs.android-target }}-${{ inputs.android-arch }}-${{ inputs.android-profile }}
+        key: ${{ steps.paths.outputs.avd-key }}
 
     - name: Create Android emulator snapshot
       if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
@@ -244,13 +245,10 @@ runs:
     - name: Collect iOS simulator logs
       if: failure() && inputs.platform == 'ios' && steps.ios.outputs.udid != ''
       shell: bash
-      run: |
-        mkdir -p "$LOGS_DIR"
-        xcrun simctl spawn "$UDID" log show --last 30m --style compact > "$LOGS_DIR/simulator.log" 2>&1 || true
-        find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -60 -exec cp {} "$LOGS_DIR/" \; 2>/dev/null || true
-        echo "Saved simulator log and crash reports for the failed run."
+      run: bash "$MW_ACTION_PATH/scripts/ios-logs.sh"
       env:
         UDID: ${{ steps.ios.outputs.udid }}
+        BOOTED_AT: ${{ steps.ios.outputs.booted-at }}
         LOGS_DIR: ${{ steps.paths.outputs.logs-dir }}
 
     - name: Upload device logs
