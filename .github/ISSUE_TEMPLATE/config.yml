@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: MobileWright bug or question
+    url: https://github.com/mobile-next/mobilewright/issues
+    about: Problems with MobileWright itself (test API, locators, CLI, drivers) belong in the MobileWright repository.
+  - name: MobileWright documentation
+    url: https://mobilewright.dev/docs/
+    about: Setup, configuration and writing tests.
+  - name: Mobile Next Cloud
+    url: https://mobilenext.ai/pricing
+    about: Plans, API keys and device availability for Mobile Next Cloud.

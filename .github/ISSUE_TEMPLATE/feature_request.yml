@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an input, platform or improvement for the action.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or use case, in your own words. What's hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like the action to do?
+      description: For example, a new input and how you'd use it in a workflow.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds you've tried
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options:
+        - android
+        - ios
+        - mobilenext (Mobile Next Cloud)
+        - All

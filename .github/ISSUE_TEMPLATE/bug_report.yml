@@ -1,0 +1,82 @@
+name: Bug report
+description: The action fails or behaves differently than documented.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! If the problem is in MobileWright itself (the test API, locators, the CLI), please report it to [mobile-next/mobilewright](https://github.com/mobile-next/mobilewright/issues) instead.
+
+        **Tip:** re-run the failing job with **"Re-run jobs" → "Enable debug logging"**. The action then prints `mobilewright doctor` and MobileWright's debug output, which usually shows the cause.
+  - type: input
+    id: action-version
+    attributes:
+      label: Action version
+      description: The ref in your `uses:` line.
+      placeholder: moatazeldebsy/mobilewright-action@v1
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - android
+        - ios
+        - mobilenext (Mobile Next Cloud)
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Runner
+      options:
+        - ubuntu-latest
+        - macos-latest
+        - Other GitHub-hosted runner
+        - Self-hosted runner
+    validations:
+      required: true
+  - type: input
+    id: mobilewright-version
+    attributes:
+      label: MobileWright version
+      description: From your lockfile, or `npx mobilewright --version`.
+      placeholder: "1.1.0"
+  - type: input
+    id: run-url
+    attributes:
+      label: Link to the failing run
+      description: If the repository is public.
+      placeholder: https://github.com/<owner>/<repo>/actions/runs/<id>
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Workflow step
+      description: The step that uses this action, with its `with:` inputs. Remove secrets.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: The failing step's log, ideally from a debug-logging re-run. Remove secrets and private data.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I re-ran the job with debug logging enabled.
+        - label: I checked the job summary, the HTML report and the device logs artifact (if any).
+        - label: I removed API keys and other secrets from everything above.
+          required: true
