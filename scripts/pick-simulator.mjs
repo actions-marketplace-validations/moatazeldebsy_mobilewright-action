@@ -1,5 +1,5 @@
 // Picks an iOS simulator from `xcrun simctl list devices available -j`.
-// CLI: IOS_DEVICE="iPhone 16" node pick-simulator.mjs < devices.json  → prints the udid
+// CLI: IOS_DEVICE="iPhone 16" node pick-simulator.mjs < devices.json  → prints "<udid>\t<name> (<runtime>)"
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +32,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const picked = pickSimulator(JSON.parse(readFileSync(0, 'utf8')), process.env.IOS_DEVICE ?? '');
     console.error(`Using ${picked.name} (${picked.runtime}) ${picked.udid}`);
-    console.log(picked.udid);
+    console.log(`${picked.udid}\t${picked.name} (${picked.runtime})`);
   } catch (e) {
     console.log(`::error::${e.message}`);
     process.exit(1);

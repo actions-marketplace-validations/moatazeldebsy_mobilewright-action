@@ -60,6 +60,12 @@ jobs:
           test -f "$JUNIT" || { echo "missing $JUNIT"; exit 1; }
           grep -q 'deliberately fails' "$JUNIT"
           test -f "$REPORT/index.html" || { echo "missing $REPORT/index.html"; exit 1; }
+      - name: Device logs are uploaded for the failed run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tee names.txt
+          grep -qx 'mobilewright-report-failing-device-logs' names.txt
 
   mismatch:
     runs-on: ubuntu-latest

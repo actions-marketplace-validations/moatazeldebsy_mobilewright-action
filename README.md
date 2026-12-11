@@ -172,6 +172,27 @@ With Mobile Next Cloud the devices run elsewhere, so one runner can drive many. 
 - iOS simulators need macOS runners, which are slower and cost more. If you have a cloud plan, iOS tests on real devices can run from `ubuntu-latest`.
 - The first iOS run on a fresh runner spends a few minutes on simulator first-boot setup. That's GitHub's macOS image, not your tests.
 
+## Debugging failures
+
+When tests fail, the action gives you:
+
+- **Error markers on the code.** Each failed test (up to 10) shows as an error on its test file and line, on the run page and in the pull request's "Files changed" view.
+- **The job summary.** Every failed test with the start of its error.
+- **The HTML report** (`mobilewright-report-<platform>` artifact), with a screenshot of the device at the moment each test failed. Add `viewTree: 'on-failure'` to your config to also attach the screen's accessibility tree.
+- **Device logs** (`mobilewright-device-logs-<platform>` artifact, only when tests fail). Android: the emulator's `logcat`. iOS: the simulator's system log from the last 30 minutes plus any crash reports. Use them when the app crashed or the device misbehaved. With Mobile Next Cloud, device logs are in your Mobile Next dashboard.
+- **A header line** at the start of the test step, with platform, device, OS version, shard and Node.js version.
+
+**More detail:** re-run the job with **"Re-run jobs" → "Enable debug logging"**. The action then also turns on MobileWright's debug output (`DEBUG=mw:*`) and prints `mobilewright doctor` before the tests.
+
+**Flaky iOS runs on GitHub's Mac runners.** Right after boot, a simulator on a busy hosted Mac is sometimes slow enough to hit MobileWright's 60-second device timeouts. Retrying once on CI is the usual fix, and the report still flags those tests as flaky:
+
+```ts
+export default defineConfig({
+  retries: process.env.CI ? 1 : 0,
+  // ...
+});
+```
+
 ## Requirements
 
 - GitHub-hosted runners: `ubuntu-latest` (Android, Mobile Next Cloud) or `macos-latest` (iOS).

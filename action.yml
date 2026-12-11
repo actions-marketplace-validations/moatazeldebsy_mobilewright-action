@@ -95,8 +95,17 @@ runs:
         echo "junit-path=$PWD/mobilewright-results/junit.xml" >> "$GITHUB_OUTPUT"
         echo "report-path=$PWD/$REPORT_PATH" >> "$GITHUB_OUTPUT"
         name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
-        if [[ -n "$SHARD" ]]; then name="$name-shard-${SHARD%/*}-of-${SHARD#*/}"; fi
+        logs="${REPORT_NAME:+$REPORT_NAME-device-logs}"
+        logs="${logs:-mobilewright-device-logs-$PLATFORM}"
+        if [[ -n "$SHARD" ]]; then
+          suffix="-shard-${SHARD%/*}-of-${SHARD#*/}"
+          name="$name$suffix"; logs="$logs$suffix"
+        fi
         echo "artifact=$name" >> "$GITHUB_OUTPUT"
+        echo "logs-artifact=$logs" >> "$GITHUB_OUTPUT"
+        echo "logs-dir=$RUNNER_TEMP/mobilewright-device-logs" >> "$GITHUB_OUTPUT"
+        # "Re-run with debug logging" also turns on MobileWright's own debug output.
+        if [[ "${RUNNER_DEBUG:-}" == "1" ]]; then echo "DEBUG=mw:*" >> "$GITHUB_ENV"; fi
         if [[ "$CACHE" == "true" && -f package-lock.json ]]; then echo "npm-cache=npm" >> "$GITHUB_OUTPUT"; fi
       env:
         REPORT_PATH: ${{ inputs.report-path }}
@@ -164,6 +173,8 @@ runs:
         TEST_COMMAND: ${{ inputs.test-command }}
         SHARD: ${{ inputs.shard }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+        PLATFORM: ios
+        DEVICE_INFO: ${{ steps.ios.outputs.device }}
 
     # ── Mobile Next Cloud ──────────────────────────────────
     - name: Run MobileWright tests (Mobile Next Cloud)
@@ -176,6 +187,8 @@ runs:
         SHARD: ${{ inputs.shard }}
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+        PLATFORM: mobilenext
+        DEVICE_INFO: Mobile Next Cloud (see your config)
 
     # ── Android ────────────────────────────────────────────
     - name: Enable KVM
@@ -227,6 +240,9 @@ runs:
         TEST_COMMAND: ${{ inputs.test-command }}
         SHARD: ${{ inputs.shard }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+        PLATFORM: android
+        DEVICE_INFO: Android emulator API ${{ inputs.android-api-level }} ${{ inputs.android-target }} ${{ inputs.android-arch }} ${{ inputs.android-profile }}
+        DEVICE_LOGS_DIR: ${{ steps.paths.outputs.logs-dir }}
       with:
         api-level: ${{ inputs.android-api-level }}
         target: ${{ inputs.android-target }}
@@ -239,6 +255,26 @@ runs:
         script: bash "$MW_ACTION_PATH/scripts/android-run.sh"
 
     # ── Reporting ──────────────────────────────────────────
+    - name: Collect iOS simulator logs
+      if: failure() && inputs.platform == 'ios' && steps.ios.outputs.udid != ''
+      shell: bash
+      run: |
+        mkdir -p "$LOGS_DIR"
+        xcrun simctl spawn "$UDID" log show --last 30m --style compact > "$LOGS_DIR/simulator.log" 2>&1 || true
+        find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -60 -exec cp {} "$LOGS_DIR/" \; 2>/dev/null || true
+        echo "Saved simulator log and crash reports for the failed run."
+      env:
+        UDID: ${{ steps.ios.outputs.udid }}
+        LOGS_DIR: ${{ steps.paths.outputs.logs-dir }}
+
+    - name: Upload device logs
+      if: failure() && steps.paths.outcome == 'success' && inputs.platform != 'mobilenext'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.paths.outputs.logs-artifact }}
+        path: ${{ steps.paths.outputs.logs-dir }}
+        if-no-files-found: ignore
+
     - name: Upload HTML report
       id: upload
       if: ${{ !cancelled() && steps.paths.outcome == 'success' && inputs.upload-report == 'true' }}
