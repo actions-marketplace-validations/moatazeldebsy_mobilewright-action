@@ -7,8 +7,20 @@ branding:
 
 inputs:
   platform:
-    description: "'android' (ubuntu runner) or 'ios' (macOS runner)."
+    description: "'android' (ubuntu runner), 'ios' (macOS runner) or 'mobilenext' (Mobile Next Cloud devices, any runner)."
     required: true
+  mobilenext-api-key:
+    description: "Mobile Next Cloud API key, needed for platform 'mobilenext'. Pass it from a secret."
+    default: ''
+  shard:
+    description: "Run one part of the suite, e.g. '1/3', when splitting tests across machines."
+    default: ''
+  cache:
+    description: 'Cache npm downloads (needs a package-lock.json in working-directory).'
+    default: 'true'
+  android-avd-cache:
+    description: 'Cache a booted Android emulator snapshot so later runs start faster.'
+    default: 'true'
   working-directory:
     description: 'Folder with your mobilewright.config file.'
     default: '.'
@@ -49,7 +61,7 @@ inputs:
     description: 'HTML report folder, relative to working-directory.'
     default: 'mobilewright-report'
   report-name:
-    description: 'Artifact name. Defaults to mobilewright-report-<platform>.'
+    description: 'Artifact name. Defaults to mobilewright-report-<platform>, plus -shard-N-of-M when sharding.'
     default: ''
 
 outputs:
@@ -71,6 +83,8 @@ runs:
         RUNNER_OS: ${{ runner.os }}
         APP: ${{ inputs.app }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
+        SHARD: ${{ inputs.shard }}
 
     - name: Resolve paths
       id: paths
@@ -80,12 +94,37 @@ runs:
         echo "MW_ACTION_PATH=$GITHUB_ACTION_PATH" >> "$GITHUB_ENV"
         echo "junit-path=$PWD/mobilewright-results/junit.xml" >> "$GITHUB_OUTPUT"
         echo "report-path=$PWD/$REPORT_PATH" >> "$GITHUB_OUTPUT"
+        cmd="$TEST_COMMAND"
+        name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
+        if [[ -n "$SHARD" ]]; then
+          cmd="$cmd --shard=$SHARD"
+          [[ -n "$REPORT_NAME" ]] || name="$name-shard-${SHARD%/*}-of-${SHARD#*/}"
+        fi
+        echo "test-cmd=$cmd" >> "$GITHUB_OUTPUT"
+        echo "artifact=$name" >> "$GITHUB_OUTPUT"
+        if [[ "$CACHE" == "true" && -f package-lock.json ]]; then echo "npm-cache=npm" >> "$GITHUB_OUTPUT"; fi
       env:
         REPORT_PATH: ${{ inputs.report-path }}
+        REPORT_NAME: ${{ inputs.report-name }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        PLATFORM: ${{ inputs.platform }}
+        SHARD: ${{ inputs.shard }}
+        CACHE: ${{ inputs.cache }}
+
+    - name: Start iOS simulator
+      id: ios
+      if: inputs.platform == 'ios'
+      shell: bash
+      run: bash "$MW_ACTION_PATH/scripts/ios-boot.sh"
+      env:
+        MODE: start
+        IOS_DEVICE: ${{ inputs.ios-device }}
 
     - uses: actions/setup-node@v4
       with:
         node-version: ${{ inputs.node-version }}
+        cache: ${{ steps.paths.outputs.npm-cache }}
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
     - name: Install dependencies
       shell: bash
@@ -95,13 +134,13 @@ runs:
         INSTALL_COMMAND: ${{ inputs.install-command }}
 
     # ── iOS ────────────────────────────────────────────────
-    - name: Boot iOS simulator
-      id: ios
+    - name: Wait for iOS simulator
       if: inputs.platform == 'ios'
       shell: bash
       run: bash "$MW_ACTION_PATH/scripts/ios-boot.sh"
       env:
-        IOS_DEVICE: ${{ inputs.ios-device }}
+        MODE: wait
+        UDID: ${{ steps.ios.outputs.udid }}
 
     - name: Install app on simulator
       if: inputs.platform == 'ios' && inputs.app != ''
@@ -118,7 +157,18 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: bash -c "$TEST_COMMAND"
       env:
-        TEST_COMMAND: ${{ inputs.test-command }}
+        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+
+    # ── Mobile Next Cloud ──────────────────────────────────
+    - name: Run MobileWright tests (Mobile Next Cloud)
+      if: inputs.platform == 'mobilenext'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash -c "$TEST_COMMAND"
+      env:
+        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
+        MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
 
     # ── Android ────────────────────────────────────────────
@@ -130,19 +180,43 @@ runs:
         sudo udevadm control --reload-rules
         sudo udevadm trigger --name-match=kvm
 
+    - name: Restore Android emulator snapshot
+      id: avd-cache
+      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.android/avd/*
+          ~/.android/adb*
+        key: mobilewright-avd-${{ inputs.android-api-level }}-${{ inputs.android-target }}-${{ inputs.android-arch }}-${{ inputs.android-profile }}
+
+    - name: Create Android emulator snapshot
+      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ inputs.android-api-level }}
+        target: ${{ inputs.android-target }}
+        arch: ${{ inputs.android-arch }}
+        profile: ${{ inputs.android-profile }}
+        force-avd-creation: false
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+        disable-animations: false
+        script: echo "Created emulator snapshot for caching."
+
     - name: Run MobileWright tests (Android emulator)
       if: inputs.platform == 'android'
       uses: reactivecircus/android-emulator-runner@v2
       env:
         APP: ${{ inputs.app }}
-        TEST_COMMAND: ${{ inputs.test-command }}
+        TEST_COMMAND: ${{ steps.paths.outputs.test-cmd }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
       with:
         api-level: ${{ inputs.android-api-level }}
         target: ${{ inputs.android-target }}
         arch: ${{ inputs.android-arch }}
         profile: ${{ inputs.android-profile }}
-        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+        force-avd-creation: ${{ inputs.android-avd-cache != 'true' }}
+        emulator-options: ${{ inputs.android-avd-cache == 'true' && '-no-snapshot-save' || '-no-snapshot' }} -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
         disable-animations: true
         working-directory: ${{ inputs.working-directory }}
         script: bash "$MW_ACTION_PATH/scripts/android-run.sh"
@@ -153,7 +227,7 @@ runs:
       if: ${{ !cancelled() && inputs.upload-report == 'true' }}
       uses: actions/upload-artifact@v4
       with:
-        name: ${{ inputs.report-name || format('mobilewright-report-{0}', inputs.platform) }}
+        name: ${{ steps.paths.outputs.artifact }}
         path: ${{ steps.paths.outputs.report-path }}
         if-no-files-found: warn
 
@@ -164,4 +238,5 @@ runs:
       env:
         JUNIT_PATH: ${{ steps.paths.outputs.junit-path }}
         PLATFORM: ${{ inputs.platform }}
+        SHARD: ${{ inputs.shard }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
