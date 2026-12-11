@@ -1,0 +1,5 @@
+node_modules/
+mobilewright-report/
+mobilewright-results/
+test-results/
+.superpowers/
