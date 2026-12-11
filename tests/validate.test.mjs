@@ -15,7 +15,7 @@ writeFileSync(join(work, 'App.ipa'), '');
 function run(env) {
   const r = spawnSync('bash', [script], {
     cwd: tmpdir(),
-    env: { PATH: process.env.PATH, PLATFORM: 'android', RUNNER_OS: 'Linux', APP: '', WORKING_DIRECTORY: work, ...env },
+    env: { PATH: process.env.PATH, PLATFORM: 'android', RUNNER_OS: 'Linux', APP: '', SHARD: '', MOBILENEXT_API_KEY: '', WORKING_DIRECTORY: work, ...env },
     encoding: 'utf8',
   });
   return { code: r.status, out: r.stdout + r.stderr };
@@ -39,7 +39,7 @@ test('android on macOS is rejected', () => {
 test('unknown platform is rejected', () => {
   const r = run({ PLATFORM: 'web' });
   assert.equal(r.code, 1);
-  assert.match(r.out, /platform must be 'android' or 'ios'/);
+  assert.match(r.out, /platform must be 'android', 'ios' or 'mobilenext'/);
 });
 
 test('ios with an .ipa is rejected', () => {
@@ -71,3 +71,30 @@ test('missing working-directory is rejected', () => {
   assert.equal(r.code, 1);
   assert.match(r.out, /working-directory not found/);
 });
+
+test('mobilenext with a key is accepted on Linux and macOS', () => {
+  assert.equal(run({ PLATFORM: 'mobilenext', RUNNER_OS: 'Linux', MOBILENEXT_API_KEY: 'k' }).code, 0);
+  assert.equal(run({ PLATFORM: 'mobilenext', RUNNER_OS: 'macOS', MOBILENEXT_API_KEY: 'k' }).code, 0);
+});
+
+test('mobilenext without a key is rejected', () => {
+  const r = run({ PLATFORM: 'mobilenext', RUNNER_OS: 'Linux' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /platform 'mobilenext' needs mobilenext-api-key/);
+});
+
+test('mobilenext with an app input is rejected', () => {
+  const r = run({ PLATFORM: 'mobilenext', MOBILENEXT_API_KEY: 'k', APP: 'app.apk' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /use installApps/);
+});
+
+test('a valid shard is accepted', () => assert.equal(run({ SHARD: '1/3' }).code, 0));
+
+for (const bad of ['0/3', '4/3', 'abc', '1/0', '1/3/']) {
+  test(`shard '${bad}' is rejected`, () => {
+    const r = run({ SHARD: bad });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /shard must look like 1\/3/);
+  });
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks the action's inputs against the runner before anything is installed.
-# Env: PLATFORM, RUNNER_OS, APP (optional, relative to WORKING_DIRECTORY), WORKING_DIRECTORY
+# Env: PLATFORM, RUNNER_OS, APP (optional, relative to WORKING_DIRECTORY), WORKING_DIRECTORY,
+#      MOBILENEXT_API_KEY (mobilenext only), SHARD (optional, N/M)
 set -euo pipefail
 
 fail() { echo "::error::$1"; exit 1; }
@@ -8,8 +9,17 @@ fail() { echo "::error::$1"; exit 1; }
 case "${PLATFORM:-}" in
   android) [[ "${RUNNER_OS:-}" == "Linux" ]] || fail "Android emulator needs an ubuntu runner (runs-on: ubuntu-latest), got ${RUNNER_OS:-unknown}." ;;
   ios)     [[ "${RUNNER_OS:-}" == "macOS" ]] || fail "iOS simulators need a macOS runner (runs-on: macos-latest), got ${RUNNER_OS:-unknown}." ;;
-  *)       fail "platform must be 'android' or 'ios', got '${PLATFORM:-}'." ;;
+  mobilenext)
+    [[ -n "${MOBILENEXT_API_KEY:-}" ]] || fail "platform 'mobilenext' needs mobilenext-api-key (e.g. \${{ secrets.MOBILENEXT_API_KEY }})."
+    [[ -z "${APP:-}" ]] || fail "The app input isn't used with Mobile Next Cloud: use installApps in your mobilewright.config instead." ;;
+  *)       fail "platform must be 'android', 'ios' or 'mobilenext', got '${PLATFORM:-}'." ;;
 esac
+
+if [[ -n "${SHARD:-}" ]]; then
+  if [[ ! "$SHARD" =~ ^([0-9]+)/([0-9]+)$ ]] || (( BASH_REMATCH[1] < 1 || BASH_REMATCH[2] < 1 || BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+    fail "shard must look like 1/3 (this machine's number / total), got '$SHARD'."
+  fi
+fi
 
 [[ -d "${WORKING_DIRECTORY:-.}" ]] || fail "working-directory not found: ${WORKING_DIRECTORY}"
 
