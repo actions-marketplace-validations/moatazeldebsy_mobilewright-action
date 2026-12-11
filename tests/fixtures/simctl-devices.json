@@ -1,0 +1,21 @@
+{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-9-3": [
+      { "udid": "OLD-9", "isAvailable": true, "state": "Shutdown", "name": "iPhone 6s" }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-18-0": [
+      { "udid": "IPAD-18", "isAvailable": true, "state": "Shutdown", "name": "iPad Pro 11-inch" },
+      { "udid": "I16-18", "isAvailable": true, "state": "Shutdown", "name": "iPhone 16" },
+      { "udid": "I16P-18", "isAvailable": true, "state": "Booted", "name": "iPhone 16 Pro" }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-1": [
+      { "udid": "IPAD-26", "isAvailable": true, "state": "Shutdown", "name": "iPad Air 13-inch" },
+      { "udid": "BROKEN-26", "isAvailable": false, "state": "Shutdown", "name": "iPhone 17 Pro" },
+      { "udid": "I17-26", "isAvailable": true, "state": "Shutdown", "name": "iPhone 17" }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.watchOS-11-0": [
+      { "udid": "WATCH", "isAvailable": true, "state": "Shutdown", "name": "Apple Watch Series 10" }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.iOS-16-0": []
+  }
+}
