@@ -3,7 +3,7 @@
 [![Test action](https://github.com/moatazeldebsy/mobilewright-action/actions/workflows/test.yml/badge.svg)](https://github.com/moatazeldebsy/mobilewright-action/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/release/moatazeldebsy/mobilewright-action.svg)](https://github.com/moatazeldebsy/mobilewright-action/releases)
 
-Run [MobileWright](https://github.com/mobile-next/mobilewright) mobile tests on GitHub Actions with one step: it boots an **Android emulator** or **iOS simulator**, installs your app, runs your tests, writes the results to the run page, and uploads the HTML report.
+Run [MobileWright](https://github.com/mobile-next/mobilewright) mobile tests on GitHub Actions with one step: it boots an **Android emulator** or **iOS simulator** (or uses real devices in **[Mobile Next Cloud](https://mobilenext.ai/pricing)**), installs your app, runs your tests, writes the results to the run page, and uploads the HTML report.
 
 ### What is MobileWright?
 
@@ -17,9 +17,9 @@ MobileWright needs a device that is already running. It does not start one, and 
 
 This action does that setup for you:
 
-1. Checks your inputs against the runner (Android needs `ubuntu-latest`, iOS needs `macos-latest`).
-2. Sets up Node.js and installs your project.
-3. Boots an Android emulator (with KVM acceleration) or an iOS simulator.
+1. Checks your inputs against the runner (Android needs `ubuntu-latest`, iOS needs `macos-latest`, Mobile Next Cloud runs anywhere).
+2. Sets up Node.js and installs your project, with the npm cache.
+3. Boots an Android emulator (with KVM acceleration and a cached snapshot) or an iOS simulator (started while dependencies install, with MobileWright's agent installed up front). With Mobile Next Cloud, no local device is started.
 4. Installs your app, if you give it one.
 5. Runs `npx mobilewright test`.
 6. Writes a summary to the run page and uploads the HTML report, even when tests fail.
@@ -64,13 +64,123 @@ Android only, installing an `.apk` built earlier in the job:
           android-api-level: 34
 ```
 
+### Mobile Next Cloud (real devices)
+
+If you have a [Mobile Next Cloud](https://mobilenext.ai/pricing) plan, run on real Android and iOS devices from a cheap `ubuntu-latest` runner. No emulator or simulator is started.
+
+1. Add your API key as a repository secret named `MOBILENEXT_API_KEY`.
+2. Use the Mobile Next driver in `mobilewright.config.ts` when the key is set (install it with `npm i -D @mobilewright/driver-mobilenext`):
+
+```ts
+import { defineConfig, type MobilewrightConfig } from 'mobilewright';
+import { MobileNextDriver } from '@mobilewright/driver-mobilenext';
+
+const config: MobilewrightConfig = {
+  testDir: './tests',
+  bundleId: 'com.example.app',
+  projects: [
+    { name: 'android', use: { platform: 'android', deviceType: 'real', installApps: ['./build/app.apk'] } },
+  ],
+};
+if (process.env.MOBILENEXT_API_KEY) config.driver = new MobileNextDriver();
+export default defineConfig(config);
+```
+
+3. Run it:
+
+```yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: mobilenext
+          mobilenext-api-key: ${{ secrets.MOBILENEXT_API_KEY }}
+          test-command: npx mobilewright test --workers=4 --reporter html,junit
+```
+
+The driver uploads the apps listed in `installApps`, so the `app` input isn't used here. Results also appear in your Mobile Next dashboard.
+
 Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one with the test command, for example `test-command: npx mobilewright test --project android --reporter html,junit`.
+
+## Faster runs
+
+**Caching (on by default)**
+- `cache: true` caches npm downloads, keyed on `package-lock.json`.
+- `android-avd-cache: true` saves a booted emulator snapshot on the first run, and later runs start from it (usually 1–2 minutes faster). The cache key includes the API level, target, architecture and profile.
+
+**Split the suite across machines (local emulators and simulators)**
+
+One machine can only run a few emulators or simulators, so split the tests with `shard`. Each machine uploads its own report (`mobilewright-report-android-shard-1-of-3`, ...) and writes its own summary:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: android
+          shard: ${{ matrix.shard }}/3
+```
+
+For balanced shards, set `fullyParallel: true` in your config. To get one combined HTML report, use MobileWright's blob reporter and merge the shards in a follow-up job:
+
+```yaml
+      # in the test job: report blobs instead of HTML
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: android
+          shard: ${{ matrix.shard }}/3
+          test-command: npx mobilewright test --reporter blob,junit
+          report-path: blob-report
+
+  merge-reports:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-blob-reports
+          pattern: mobilewright-report-*
+          merge-multiple: true
+      - run: npx mobilewright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobilewright-report-merged
+          path: mobilewright-report/
+```
+
+**Cloud devices: more workers, not more machines**
+
+With Mobile Next Cloud the devices run elsewhere, so one runner can drive many. Raise `--workers` in `test-command` up to the number of parallel devices in your plan, and make sure tests don't share backend state (for example, give each test its own account).
+
+**Other tips**
+- Build the app in its own job and pass it as an artifact, so a failed build fails fast and test reruns don't rebuild.
+- Android `aosp_atd` or `google_atd` targets (API 30+) are lighter test images that boot faster: `android-target: google_atd`.
+- iOS simulators need macOS runners, which are slower and cost more. If you have a cloud plan, iOS tests on real devices can run from `ubuntu-latest`.
+- The first iOS run on a fresh runner spends a few minutes on simulator first-boot setup. That's GitHub's macOS image, not your tests.
 
 ## Inputs
 
 | Input | Default | Description |
 |---|---|---|
-| `platform` | required | `android` (ubuntu runner) or `ios` (macOS runner) |
+| `platform` | required | `android` (ubuntu runner), `ios` (macOS runner) or `mobilenext` (Mobile Next Cloud, any runner) |
+| `mobilenext-api-key` | | Mobile Next Cloud API key, needed for `mobilenext`. Pass it from a secret |
+| `shard` | | Run one part of the suite, e.g. `1/3` |
+| `cache` | `true` | Cache npm downloads (needs `package-lock.json`) |
+| `android-avd-cache` | `true` | Cache a booted Android emulator snapshot |
 | `working-directory` | `.` | Folder with your `mobilewright.config` file |
 | `node-version` | `24` | Node.js version (MobileWright needs 22.12 or newer) |
 | `install-command` | `npm ci` | Installs your project dependencies |
@@ -84,7 +194,7 @@ Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one wi
 | `ios-device` | | Simulator name, e.g. `iPhone 16`. Empty picks an iPhone on the newest iOS runtime |
 | `upload-report` | `true` | Upload the HTML report as an artifact |
 | `report-path` | `mobilewright-report` | HTML report folder, relative to `working-directory` |
-| `report-name` | `mobilewright-report-<platform>` | Artifact name |
+| `report-name` | `mobilewright-report-<platform>` | Artifact name (`-shard-N-of-M` is added when sharding) |
 
 ## Outputs
 

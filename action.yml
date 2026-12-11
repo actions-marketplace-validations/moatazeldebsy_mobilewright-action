@@ -142,6 +142,14 @@ runs:
         MODE: wait
         UDID: ${{ steps.ios.outputs.udid }}
 
+    - name: Install MobileWright agent on simulator
+      if: inputs.platform == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npx mobilewright install --device "$UDID"
+      env:
+        UDID: ${{ steps.ios.outputs.udid }}
+
     - name: Install app on simulator
       if: inputs.platform == 'ios' && inputs.app != ''
       shell: bash
