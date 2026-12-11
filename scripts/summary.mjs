@@ -42,8 +42,8 @@ export function parseJUnit(xml) {
 
 const cell = (s) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
 
-export function renderSummary({ result, platform, reportUrl }) {
-  const lines = [`## MobileWright — ${platform}`, ''];
+export function renderSummary({ result, platform, reportUrl, shard = '' }) {
+  const lines = [`## MobileWright — ${platform}${shard ? ` (shard ${shard})` : ''}`, ''];
   if (!result) {
     lines.push(
       '⚠️ No JUnit results found, so there is nothing to summarize.',
@@ -77,9 +77,9 @@ export function renderSummary({ result, platform, reportUrl }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { JUNIT_PATH = '', PLATFORM = '', REPORT_URL = '', GITHUB_STEP_SUMMARY } = process.env;
+  const { JUNIT_PATH = '', PLATFORM = '', SHARD = '', REPORT_URL = '', GITHUB_STEP_SUMMARY } = process.env;
   const result = JUNIT_PATH && existsSync(JUNIT_PATH) ? parseJUnit(readFileSync(JUNIT_PATH, 'utf8')) : null;
-  const md = renderSummary({ result, platform: PLATFORM, reportUrl: REPORT_URL });
+  const md = renderSummary({ result, platform: PLATFORM, reportUrl: REPORT_URL, shard: SHARD });
   if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, md);
   else process.stdout.write(md);
 }

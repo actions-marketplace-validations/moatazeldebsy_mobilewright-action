@@ -71,3 +71,18 @@ test('error column skips the title line and blank lines', () => {
   assert.match(md, /\| ExpectError: deliberate failure<br>Expected element to be visible, but it was not<br>4 \\\| test/);
   assert.doesNotMatch(md, /───/);
 });
+
+test('renderSummary header shows the shard when given', () => {
+  const md = renderSummary({ result: parseJUnit(fixture('junit-pass.xml')), platform: 'android', reportUrl: '', shard: '2/3' });
+  assert.match(md, /^## MobileWright — android \(shard 2\/3\)$/m);
+});
+
+test('CLI passes SHARD through to the header', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sum-'));
+  const out = join(dir, 'summary.md');
+  writeFileSync(out, '');
+  execFileSync(process.execPath, [join(here, '..', 'scripts', 'summary.mjs')], {
+    env: { ...process.env, JUNIT_PATH: '', PLATFORM: 'ios', SHARD: '1/2', REPORT_URL: '', GITHUB_STEP_SUMMARY: out },
+  });
+  assert.match(readFileSync(out, 'utf8'), /## MobileWright — ios \(shard 1\/2\)/);
+});
