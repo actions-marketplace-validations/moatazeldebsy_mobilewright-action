@@ -6,6 +6,9 @@ set -euo pipefail
 
 fail() { echo "::error::$1"; exit 1; }
 
+# Hide the API key in logs even when it wasn't passed from a secret.
+if [[ -n "${MOBILENEXT_API_KEY:-}" ]]; then echo "::add-mask::$MOBILENEXT_API_KEY"; fi
+
 case "${PLATFORM:-}" in
   android) [[ "${RUNNER_OS:-}" == "Linux" ]] || fail "Android emulator needs an ubuntu runner (runs-on: ubuntu-latest), got ${RUNNER_OS:-unknown}." ;;
   ios)     [[ "${RUNNER_OS:-}" == "macOS" ]] || fail "iOS simulators need a macOS runner (runs-on: macos-latest), got ${RUNNER_OS:-unknown}." ;;
@@ -16,7 +19,8 @@ case "${PLATFORM:-}" in
 esac
 
 if [[ -n "${SHARD:-}" ]]; then
-  if [[ ! "$SHARD" =~ ^([0-9]+)/([0-9]+)$ ]] || (( BASH_REMATCH[1] < 1 || BASH_REMATCH[2] < 1 || BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+  # 10# reads "08" as decimal 8 (bash would otherwise treat it as octal).
+  if [[ ! "$SHARD" =~ ^([0-9]+)/([0-9]+)$ ]] || (( 10#${BASH_REMATCH[1]} < 1 || 10#${BASH_REMATCH[2]} < 1 || 10#${BASH_REMATCH[1]} > 10#${BASH_REMATCH[2]} )); then
     fail "shard must look like 1/3 (this machine's number / total), got '$SHARD'."
   fi
 fi

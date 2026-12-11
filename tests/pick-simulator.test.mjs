@@ -25,9 +25,17 @@ test('unavailable devices are never picked', () => {
   assert.throws(() => pickSimulator(json, 'iPhone 17 Pro'), /iPhone 17 Pro/);
 });
 
-test('an unknown name throws and lists the available iPhones', () => {
+test('an unknown name throws and lists the available simulators', () => {
   assert.throws(() => pickSimulator(json, 'iPhone 99'), (e) =>
-    /No available simulator named "iPhone 99"/.test(e.message) && /iPhone 16 Pro/.test(e.message) && /iPhone 17/.test(e.message) && !/iPad/.test(e.message));
+    /No available simulator named "iPhone 99"/.test(e.message) && /iPhone 16 Pro/.test(e.message) && /iPad Air 13-inch/.test(e.message) && !/Apple Watch/.test(e.message));
+});
+
+test('a named iPad can be picked', () => {
+  assert.deepEqual(pickSimulator(json, 'iPad Air 13-inch'), { udid: 'IPAD-26', name: 'iPad Air 13-inch', runtime: 'iOS 26.1' });
+});
+
+test('without a name, iPads are never picked', () => {
+  assert.match(pickSimulator(json).name, /^iPhone/);
 });
 
 test('an already booted iPhone is preferred when no name is given', () => {

@@ -193,6 +193,19 @@ export default defineConfig({
 });
 ```
 
+## Known limitations
+
+- **iOS runs on simulators only.** Real iPhones can't be attached to a hosted runner, so give the action a simulator build (`.app` or a zipped `.app`). An `.ipa` can't be installed on a simulator. For real iPhones, use [Mobile Next Cloud](#mobile-next-cloud-real-devices).
+- **One local device per job.** The action starts one emulator or simulator, so `--workers` above 1 won't get more local devices. To run more at once, [split the suite across machines](#faster-runs) with `shard`. Cloud runs don't have this limit.
+- **Cloud mode needs a config change.** The action can't switch MobileWright to the Mobile Next driver for you: add `MobileNextDriver` to your config as shown in [Mobile Next Cloud](#mobile-next-cloud-real-devices).
+- **Other device clouds aren't built in.** MobileWright also has drivers for BrowserStack, Sauce Labs and TestingBot, but the action only has a mode for Mobile Next.
+- **Tested runners:** `ubuntu-latest` (x86_64) for Android and Mobile Next Cloud, `macos-latest` for iOS. Windows runners aren't supported. Arm Linux runners haven't been tested and may not support Android emulator acceleration (KVM).
+- **Sharding** adds `--shard=N/M` to the end of `test-command`, and combining shard reports into one is a separate job ([example](#faster-runs)).
+- **The first iOS run on a hosted Mac is slow:** expect 2–5 minutes of one-time simulator setup, and occasional MobileWright timeouts right after boot ([retry advice](#debugging-failures)).
+- **The emulator snapshot cache** is keyed on the API level, target, architecture and profile, not on the emulator or runner image version. If Android boots start failing after a runner image update, set `android-avd-cache: false`.
+- **Error markers** are capped at 10 per run (the summary and report list every failure), and point to a file and line only when the error includes a stack trace from your test file.
+- **Device logs:** iOS logs cover the last 30 minutes. Cloud runs have no device logs in GitHub; they're in your Mobile Next dashboard.
+
 ## Requirements
 
 - GitHub-hosted runners: `ubuntu-latest` (Android, Mobile Next Cloud) or `macos-latest` (iOS).
@@ -218,7 +231,7 @@ export default defineConfig({
 | `android-target` | `google_apis` | Android system image target |
 | `android-arch` | `x86_64` | Android emulator CPU architecture |
 | `android-profile` | `pixel_6` | Android emulator hardware profile |
-| `ios-device` | | Simulator name, e.g. `iPhone 16`. Empty picks an iPhone on the newest iOS runtime |
+| `ios-device` | | Simulator name, e.g. `iPhone 16` or an iPad name. Empty picks an iPhone on the newest iOS runtime |
 | `upload-report` | `true` | Upload the HTML report as an artifact |
 | `report-path` | `mobilewright-report` | HTML report folder, relative to `working-directory` |
 | `report-name` | `mobilewright-report-<platform>` | Artifact name (`-shard-N-of-M` is added when sharding) |

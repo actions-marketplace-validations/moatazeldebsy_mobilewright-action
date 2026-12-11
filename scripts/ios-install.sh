@@ -7,7 +7,7 @@ app="$APP"
 if [[ "$app" == *.zip ]]; then
   tmp="$(mktemp -d)"
   unzip -q "$app" -d "$tmp"
-  app="$(find "$tmp" -maxdepth 2 -name '*.app' -type d | head -n 1)"
+  app="$(find "$tmp" -maxdepth 2 -name '*.app' -type d -not -path '*/__MACOSX/*' | head -n 1)"
   [[ -n "$app" ]] || { echo "::error::No .app found inside $APP"; exit 1; }
 fi
 echo "Installing $app on $UDID"

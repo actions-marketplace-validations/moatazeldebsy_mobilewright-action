@@ -9,18 +9,20 @@ function runtimeVersion(key) {
 }
 
 export function pickSimulator(simctlJson, name = '') {
-  const iphones = [];
+  // All available simulators on iOS runtimes (iPhones and iPads).
+  const available = [];
   for (const [key, devices] of Object.entries(simctlJson.devices ?? {})) {
     const version = runtimeVersion(key);
     if (!version) continue;
     for (const d of devices) {
-      if (d.isAvailable && d.name.startsWith('iPhone')) iphones.push({ ...d, version });
+      if (d.isAvailable) available.push({ ...d, version });
     }
   }
-  const candidates = name ? iphones.filter((d) => d.name === name) : iphones;
+  // A name picks that exact device (any kind); no name picks an iPhone.
+  const candidates = name ? available.filter((d) => d.name === name) : available.filter((d) => d.name.startsWith('iPhone'));
   if (candidates.length === 0) {
-    const names = [...new Set(iphones.map((d) => d.name))].sort().join(', ') || 'none';
-    throw new Error(`No available simulator named "${name || 'iPhone*'}". Available iPhones: ${names}`);
+    const names = [...new Set(available.map((d) => d.name))].sort().join(', ') || 'none';
+    throw new Error(`No available simulator named "${name || 'iPhone*'}". Available simulators: ${names}`);
   }
   const booted = (d) => (d.state === 'Booted' ? 1 : 0);
   candidates.sort((a, b) => b.version[0] - a.version[0] || b.version[1] - a.version[1] || booted(b) - booted(a));

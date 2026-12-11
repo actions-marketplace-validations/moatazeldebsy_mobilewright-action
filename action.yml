@@ -52,7 +52,7 @@ inputs:
     description: 'Android emulator hardware profile.'
     default: 'pixel_6'
   ios-device:
-    description: "iOS simulator name, e.g. 'iPhone 16'. Empty picks an iPhone on the newest iOS runtime."
+    description: "iOS simulator name, e.g. 'iPhone 16' or 'iPad Air 11-inch (M2)'. Empty picks an iPhone on the newest iOS runtime."
     default: ''
   upload-report:
     description: 'Upload the HTML report as an artifact.'

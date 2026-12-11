@@ -98,3 +98,21 @@ for (const bad of ['0/3', '4/3', 'abc', '1/0', '1/3/']) {
     assert.match(r.out, /shard must look like 1\/3/);
   });
 }
+
+test('shard numbers with leading zeros are read as decimal', () => {
+  const r = run({ SHARD: '08/10' });
+  assert.equal(r.code, 0);
+  assert.doesNotMatch(r.out, /value too great for base/);
+});
+
+test('a leading-zero shard larger than the total is rejected', () => {
+  const r = run({ SHARD: '09/08' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /shard must look like 1\/3/);
+});
+
+test('the Mobile Next API key is masked in logs', () => {
+  const r = run({ PLATFORM: 'mobilenext', MOBILENEXT_API_KEY: 'mn_secret_123' });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /^::add-mask::mn_secret_123$/m);
+});
