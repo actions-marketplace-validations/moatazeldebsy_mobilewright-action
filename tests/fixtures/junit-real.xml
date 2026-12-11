@@ -1,0 +1,25 @@
+<testsuites id="" name="" tests="2" failures="0" skipped="0" errors="1" time="20.443179">
+<testsuite name="fail.test.ts" timestamp="2026-12-11T22:55:21.900Z" hostname="ios" tests="1" failures="0" skipped="0" time="2.413" errors="1">
+<testcase name="deliberately fails" classname="fail.test.ts" time="2.413">
+<properties>
+<property name="device.platform" value="ios">
+</property>
+</properties>
+<error message="deliberate failure" type="ExpectError">
+<![CDATA[  [ios] › fail.test.ts:4:1 › deliberately fails › deliberate failure ───────────────────────────────
+
+    ExpectError: deliberate failure
+
+    Expected element to be visible, but it was not
+
+      4 | test('deliberately fails', async ({ screen }) => {
+      5 |   test.skip(!process.env.EXPECT_FAIL, 'set EXPECT_FAIL=1 to run');
+]]>
+</error>
+</testcase>
+</testsuite>
+<testsuite name="settings.test.ts" timestamp="2026-12-11T22:55:21.900Z" hostname="ios" tests="1" failures="0" skipped="0" time="0.7" errors="0">
+<testcase name="settings app opens" classname="settings.test.ts" time="0.7">
+</testcase>
+</testsuite>
+</testsuites>

@@ -1,0 +1,16 @@
+{
+  "name": "example",
+  "version": "1.0.0",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "mobilewright test"
+  },
+  "type": "commonjs",
+  "devDependencies": {
+    "@mobilewright/test": "^1.1.0",
+    "mobilewright": "^1.1.0"
+  },
+  "private": true
+}

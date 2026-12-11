@@ -1,0 +1,167 @@
+name: 'MobileWright Test Action'
+description: 'Boot an Android emulator or iOS simulator, run MobileWright tests, and get a results summary plus the HTML report.'
+author: 'moatazeldebsy'
+branding:
+  icon: 'smartphone'
+  color: 'purple'
+
+inputs:
+  platform:
+    description: "'android' (ubuntu runner) or 'ios' (macOS runner)."
+    required: true
+  working-directory:
+    description: 'Folder with your mobilewright.config file.'
+    default: '.'
+  node-version:
+    description: 'Node.js version (MobileWright needs 22.12 or newer).'
+    default: '24'
+  install-command:
+    description: 'Command that installs your project dependencies.'
+    default: 'npm ci'
+  test-command:
+    description: 'Command that runs the tests. Keep the junit reporter for the job summary.'
+    default: 'npx mobilewright test --reporter html,junit'
+  summary:
+    description: 'Write the results to the job summary.'
+    default: 'true'
+  app:
+    description: 'Optional app to install first: .apk (android), or simulator .app / zipped .app (ios). Relative to working-directory.'
+    default: ''
+  android-api-level:
+    description: 'Android emulator API level.'
+    default: '34'
+  android-target:
+    description: 'Android system image target.'
+    default: 'google_apis'
+  android-arch:
+    description: 'Android emulator CPU architecture.'
+    default: 'x86_64'
+  android-profile:
+    description: 'Android emulator hardware profile.'
+    default: 'pixel_6'
+  ios-device:
+    description: "iOS simulator name, e.g. 'iPhone 16'. Empty picks an iPhone on the newest iOS runtime."
+    default: ''
+  upload-report:
+    description: 'Upload the HTML report as an artifact.'
+    default: 'true'
+  report-path:
+    description: 'HTML report folder, relative to working-directory.'
+    default: 'mobilewright-report'
+  report-name:
+    description: 'Artifact name. Defaults to mobilewright-report-<platform>.'
+    default: ''
+
+outputs:
+  junit-path:
+    description: 'Absolute path to the JUnit results file.'
+    value: ${{ steps.paths.outputs.junit-path }}
+  report-path:
+    description: 'Absolute path to the HTML report folder.'
+    value: ${{ steps.paths.outputs.report-path }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/validate.sh"
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        RUNNER_OS: ${{ runner.os }}
+        APP: ${{ inputs.app }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+
+    - name: Resolve paths
+      id: paths
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        echo "MW_ACTION_PATH=$GITHUB_ACTION_PATH" >> "$GITHUB_ENV"
+        echo "junit-path=$PWD/mobilewright-results/junit.xml" >> "$GITHUB_OUTPUT"
+        echo "report-path=$PWD/$REPORT_PATH" >> "$GITHUB_OUTPUT"
+      env:
+        REPORT_PATH: ${{ inputs.report-path }}
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash -c "$INSTALL_COMMAND"
+      env:
+        INSTALL_COMMAND: ${{ inputs.install-command }}
+
+    # ── iOS ────────────────────────────────────────────────
+    - name: Boot iOS simulator
+      id: ios
+      if: inputs.platform == 'ios'
+      shell: bash
+      run: bash "$MW_ACTION_PATH/scripts/ios-boot.sh"
+      env:
+        IOS_DEVICE: ${{ inputs.ios-device }}
+
+    - name: Install app on simulator
+      if: inputs.platform == 'ios' && inputs.app != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash "$MW_ACTION_PATH/scripts/ios-install.sh"
+      env:
+        APP: ${{ inputs.app }}
+        UDID: ${{ steps.ios.outputs.udid }}
+
+    - name: Run MobileWright tests (iOS)
+      if: inputs.platform == 'ios'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash -c "$TEST_COMMAND"
+      env:
+        TEST_COMMAND: ${{ inputs.test-command }}
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+
+    # ── Android ────────────────────────────────────────────
+    - name: Enable KVM
+      if: inputs.platform == 'android'
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Run MobileWright tests (Android emulator)
+      if: inputs.platform == 'android'
+      uses: reactivecircus/android-emulator-runner@v2
+      env:
+        APP: ${{ inputs.app }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
+      with:
+        api-level: ${{ inputs.android-api-level }}
+        target: ${{ inputs.android-target }}
+        arch: ${{ inputs.android-arch }}
+        profile: ${{ inputs.android-profile }}
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+        disable-animations: true
+        working-directory: ${{ inputs.working-directory }}
+        script: bash "$MW_ACTION_PATH/scripts/android-run.sh"
+
+    # ── Reporting ──────────────────────────────────────────
+    - name: Upload HTML report
+      id: upload
+      if: ${{ !cancelled() && inputs.upload-report == 'true' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report-name || format('mobilewright-report-{0}', inputs.platform) }}
+        path: ${{ steps.paths.outputs.report-path }}
+        if-no-files-found: warn
+
+    - name: Write job summary
+      if: ${{ !cancelled() && inputs.summary == 'true' }}
+      shell: bash
+      run: node "$MW_ACTION_PATH/scripts/summary.mjs"
+      env:
+        JUNIT_PATH: ${{ steps.paths.outputs.junit-path }}
+        PLATFORM: ${{ inputs.platform }}
+        REPORT_URL: ${{ steps.upload.outputs.artifact-url }}

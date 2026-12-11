@@ -11,6 +11,8 @@ const attr = (tag, name) => {
 
 export function parseJUnit(xml) {
   const result = { tests: 0, passed: 0, failed: 0, skipped: 0, time: 0, failures: [] };
+  const root = xml.match(/<testsuites\b([^>]*)>/);
+  const totalTime = root ? Number(attr(root[1], 'time')) : NaN;
   const suiteRe = /<testsuite\b([^>]*)>([\s\S]*?)<\/testsuite>/g;
   for (const [, suiteAttrs, body] of xml.matchAll(suiteRe)) {
     const suite = attr(suiteAttrs, 'name');
@@ -34,6 +36,7 @@ export function parseJUnit(xml) {
       }
     }
   }
+  if (!Number.isNaN(totalTime) && totalTime > 0) result.time = totalTime;
   return result;
 }
 
@@ -59,7 +62,12 @@ export function renderSummary({ result, platform, reportUrl }) {
     if (result.failures.length > 0) {
       lines.push('', '### Failed tests', '', '| Test | Error |', '|---|---|');
       for (const f of result.failures) {
-        const error = f.message.split(/\r?\n/).slice(0, 3).join('\n');
+        const error = f.message
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l && !/^\[.*›.*─+$/.test(l))
+          .slice(0, 3)
+          .join('\n');
         lines.push(`| ${cell(`${f.suite} › ${f.name}`)} | ${cell(error)} |`);
       }
     }

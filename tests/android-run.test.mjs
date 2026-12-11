@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, chmodSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'android-run.sh');
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'android run-'));
+  const log = join(dir, 'adb.log');
+  writeFileSync(join(dir, 'adb'), `#!/bin/sh\necho "$@" >> "${log}"\n`);
+  chmodSync(join(dir, 'adb'), 0o755);
+  return { dir, log };
+}
+
+const run = (dir, env) => spawnSync('bash', [script], {
+  cwd: dir, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, APP: '', ...env },
+});
+
+test('installs the apk with adb, then runs the test command', () => {
+  const { dir, log } = setup();
+  const r = run(dir, { APP: 'my app.apk', TEST_COMMAND: 'echo ran > out.txt' });
+  assert.equal(r.status, 0);
+  assert.equal(readFileSync(log, 'utf8').trim(), 'install -r my app.apk');
+  assert.ok(existsSync(join(dir, 'out.txt')));
+});
+
+test('skips install when no app is given', () => {
+  const { dir, log } = setup();
+  assert.equal(run(dir, { TEST_COMMAND: 'true' }).status, 0);
+  assert.ok(!existsSync(log));
+});
+
+test('the test command exit code is passed through', () => {
+  const { dir } = setup();
+  assert.equal(run(dir, { TEST_COMMAND: 'exit 3' }).status, 3);
+});

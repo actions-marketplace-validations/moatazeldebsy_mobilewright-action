@@ -61,3 +61,13 @@ test('CLI appends to GITHUB_STEP_SUMMARY and exits 0 when the file is missing', 
   });
   assert.match(readFileSync(out, 'utf8'), /No JUnit results found/);
 });
+
+test('total time comes from <testsuites time> when present', () => {
+  assert.equal(parseJUnit(fixture('junit-real.xml')).time, 20.443179);
+});
+
+test('error column skips the title line and blank lines', () => {
+  const md = renderSummary({ result: parseJUnit(fixture('junit-real.xml')), platform: 'ios', reportUrl: '' });
+  assert.match(md, /\| ExpectError: deliberate failure<br>Expected element to be visible, but it was not<br>4 \\\| test/);
+  assert.doesNotMatch(md, /───/);
+});
