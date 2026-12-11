@@ -92,25 +92,11 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         echo "MW_ACTION_PATH=$GITHUB_ACTION_PATH" >> "$GITHUB_ENV"
-        echo "junit-path=$PWD/mobilewright-results/junit.xml" >> "$GITHUB_OUTPUT"
-        echo "report-path=$PWD/$REPORT_PATH" >> "$GITHUB_OUTPUT"
-        name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
-        logs="${REPORT_NAME:+$REPORT_NAME-device-logs}"
-        logs="${logs:-mobilewright-device-logs-$PLATFORM}"
-        if [[ -n "$SHARD" ]]; then
-          suffix="-shard-${SHARD%/*}-of-${SHARD#*/}"
-          name="$name$suffix"; logs="$logs$suffix"
-        fi
-        echo "artifact=$name" >> "$GITHUB_OUTPUT"
-        echo "logs-artifact=$logs" >> "$GITHUB_OUTPUT"
-        echo "logs-dir=$RUNNER_TEMP/mobilewright-device-logs" >> "$GITHUB_OUTPUT"
-        # "Re-run with debug logging" also turns on MobileWright's own debug output.
-        if [[ "${RUNNER_DEBUG:-}" == "1" ]]; then echo "DEBUG=mw:*" >> "$GITHUB_ENV"; fi
-        if [[ "$CACHE" == "true" && -f package-lock.json ]]; then echo "npm-cache=npm" >> "$GITHUB_OUTPUT"; fi
+        bash "$GITHUB_ACTION_PATH/scripts/resolve-paths.sh"
       env:
+        PLATFORM: ${{ inputs.platform }}
         REPORT_PATH: ${{ inputs.report-path }}
         REPORT_NAME: ${{ inputs.report-name }}
-        PLATFORM: ${{ inputs.platform }}
         SHARD: ${{ inputs.shard }}
         CACHE: ${{ inputs.cache }}
 
