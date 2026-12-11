@@ -197,6 +197,7 @@ export default defineConfig({
 
 - GitHub-hosted runners: `ubuntu-latest` (Android, Mobile Next Cloud) or `macos-latest` (iOS).
 - Self-hosted runners: Actions Runner 2.327.1 or newer (the actions used here run on Node.js 24).
+- MobileWright: the action uses the version in your project's `package.json`. It's tested with MobileWright 1.x (currently 1.1.0), which needs Node.js 22.12 or newer. New MobileWright releases are tested here automatically.
 
 ## Inputs
 

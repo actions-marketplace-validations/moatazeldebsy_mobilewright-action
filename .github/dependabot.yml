@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # MobileWright in the example project: each update runs the full CI on a real
+  # Android emulator and iOS simulator, which doubles as a compatibility check.
+  - package-ecosystem: npm
+    directory: /example
+    schedule:
+      interval: weekly
+    groups:
+      mobilewright:
+        patterns:
+          - mobilewright
+          - "@mobilewright/*"
+    commit-message:
+      prefix: deps
+
+  # Actions used by action.yml and the workflows (catches Node runtime deprecations).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: deps
