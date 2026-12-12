@@ -163,12 +163,12 @@ When tests fail, the action gives you:
 - **Error markers on the code.** Each failed test (up to 10) shows as an error on its test file and line, on the run page and in the pull request's "Files changed" view.
 - **The job summary.** Every failed test with the start of its error.
 - **The HTML report** (`mobilewright-report-<platform>` artifact), with a screenshot of the device at the moment each test failed. Add `viewTree: 'on-failure'` to your config to also attach the screen's accessibility tree.
-- **Device logs** (`mobilewright-device-logs-<platform>` artifact, only when tests fail). Android: the emulator's `logcat`. iOS: the simulator's system log from the last 30 minutes plus any crash reports. Use them when the app crashed or the device misbehaved. With Mobile Next Cloud, device logs are in your Mobile Next dashboard.
+- **Device logs** (`mobilewright-device-logs-<platform>` artifact, only when tests fail). Android: the emulator's `logcat`. iOS: the simulator's system log since boot, any crash reports, and `mobilecli-daemon.log` (MobileWright's connection to the simulator; look here for dropped connections). Use them when the app crashed or the device misbehaved. With Mobile Next Cloud, device logs are in your Mobile Next dashboard.
 - **A header line** at the start of the test step, with platform, device, OS version, shard and Node.js version.
 
 **More detail:** re-run the job with **"Re-run jobs" → "Enable debug logging"**. The action then also turns on MobileWright's debug output (`DEBUG=mw:*`) and prints `mobilewright doctor` before the tests.
 
-**Flaky iOS runs on GitHub's Mac runners.** Right after boot, a simulator on a busy hosted Mac is sometimes slow enough to hit MobileWright's 60-second device timeouts. Retrying once on CI is the usual fix, and the report still flags those tests as flaky:
+**Flaky iOS runs on GitHub's Mac runners.** MobileWright's connection to the simulator is unreliable on hosted Macs: tests fail with `WebSocket connection closed`, `RPC call ... timed out after 60000ms` or `timed out waiting for DeviceKit agent`. In 20 measured runs without retries, half failed this way. Retrying once on CI is the fix for now, and the report still flags those tests as flaky:
 
 ```ts
 export default defineConfig({
@@ -183,7 +183,7 @@ Each item says where the limit comes from: **GitHub** (the hosted runners), **Mo
 
 - **iOS runs on simulators only** (GitHub). Hosted runners can't attach real iPhones, so give the action a simulator build (`.app` or a zipped `.app`). An `.ipa` can't be installed on a simulator. For real iPhones, use [Mobile Next Cloud](#mobile-next-cloud-real-devices).
 - **The first iOS run on a hosted Mac is slow** (GitHub). Every fresh macOS runner spends 2–5 minutes setting up a new simulator on its first boot. The action overlaps this with installing dependencies.
-- **Occasional iOS timeouts right after boot** (MobileWright). On a busy hosted Mac, a just-booted simulator can exceed MobileWright's fixed 60-second device timeouts. Retry once on CI ([how](#debugging-failures)).
+- **iOS needs test retries on hosted Macs** (MobileWright). MobileWright's connection to the simulator drops or times out often enough on GitHub's Mac runners that about half of runs without retries fail. Set `retries: 1` on CI ([how](#debugging-failures)). Warming up the simulator before the tests didn't help in our measurements.
 - **At most 10 error markers per run** (GitHub). GitHub shows up to 10 error annotations per step. The job summary and HTML report list every failure. A marker points to a file and line only when the error includes a stack trace from your test file.
 - **Windows runners aren't supported** (GitHub). Use `ubuntu-latest` for Android and Mobile Next Cloud, and `macos-latest` for iOS.
 - **Android needs an x64 Linux runner** (GitHub). GitHub's Arm Linux runners (`ubuntu-24.04-arm`) have no KVM, so the emulator can't start there. The action stops with a clear error.

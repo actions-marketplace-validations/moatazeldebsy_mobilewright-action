@@ -42,3 +42,19 @@ test('a failing log command does not fail the step', () => {
   writeFileSync(join(dir, 'xcrun'), '#!/bin/sh\nexit 5\n', { mode: 0o755 });
   assert.equal(run(dir, { UDID: 'U1', LOGS_DIR: logs, BOOTED_AT: '', CRASH_DIR: crashes }).status, 0);
 });
+
+test("also saves mobilecli's daemon log, where MobileWright's device connection errors show up", () => {
+  const { dir, logs } = setup();
+  const daemonLog = join(dir, 'daemon.log');
+  writeFileSync(daemonLog, 'websocket closed');
+  const r = run(dir, { UDID: 'U', LOGS_DIR: logs, CRASH_DIR: join(dir, 'none'), MOBILECLI_LOG: daemonLog });
+  assert.equal(r.status, 0);
+  assert.equal(readFileSync(join(logs, 'mobilecli-daemon.log'), 'utf8'), 'websocket closed');
+});
+
+test('a missing mobilecli log is fine', () => {
+  const { dir, logs } = setup();
+  const r = run(dir, { UDID: 'U', LOGS_DIR: logs, CRASH_DIR: join(dir, 'none'), MOBILECLI_LOG: join(dir, 'nope.log') });
+  assert.equal(r.status, 0);
+  assert.ok(!readdirSync(logs).includes('mobilecli-daemon.log'));
+});
