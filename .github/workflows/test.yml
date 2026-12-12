@@ -162,6 +162,10 @@ jobs:
 
   cloud:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [android, ios]
     env:
       MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
     steps:
@@ -175,4 +179,5 @@ jobs:
           platform: mobilenext
           mobilenext-api-key: ${{ secrets.MOBILENEXT_API_KEY }}
           working-directory: example
-          test-command: npx mobilewright test --project mobilenext-android
+          test-command: npx mobilewright test --project mobilenext-${{ matrix.device }}
+          report-name: mobilewright-report-mobilenext-${{ matrix.device }}
