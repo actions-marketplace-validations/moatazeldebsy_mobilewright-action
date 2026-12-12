@@ -2,6 +2,7 @@
 
 [![Test action](https://github.com/moatazeldebsy/mobilewright-action/actions/workflows/test.yml/badge.svg)](https://github.com/moatazeldebsy/mobilewright-action/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/release/moatazeldebsy/mobilewright-action.svg)](https://github.com/moatazeldebsy/mobilewright-action/releases)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-MobileWright%20Test%20Action-blue?logo=github)](https://github.com/marketplace/actions/mobilewright-test-action)
 
 Run [MobileWright](https://github.com/mobile-next/mobilewright) mobile tests on GitHub Actions with one step: it boots an **Android emulator** or **iOS simulator** (or uses real devices in **[Mobile Next Cloud](https://mobilenext.ai/pricing)**), installs your app, runs your tests, writes the results to the run page, and uploads the HTML report.
 
