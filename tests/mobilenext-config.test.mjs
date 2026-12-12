@@ -1,33 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findUserConfig, wrapperSource, setsOwnConfig } from '../scripts/mobilenext-config.mjs';
+import { findUserConfig, wrapperSource, setsOwnConfig, resolveDriver } from '../scripts/mobilenext-config.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'mobilenext-config.mjs');
 
-test('findUserConfig uses the same order as MobileWright (.ts, .js, .mjs)', () => {
+test('findUserConfig uses the same order as MobileWright (.ts, .js, .mts, .mjs, .cts, .cjs)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mn-'));
   assert.equal(findUserConfig(dir), null);
-  writeFileSync(join(dir, 'mobilewright.config.mjs'), '');
-  assert.equal(findUserConfig(dir), 'mobilewright.config.mjs');
+  writeFileSync(join(dir, 'mobilewright.config.cjs'), '');
+  assert.equal(findUserConfig(dir), 'mobilewright.config.cjs');
+  writeFileSync(join(dir, 'mobilewright.config.mts'), '');
+  assert.equal(findUserConfig(dir), 'mobilewright.config.mts');
   writeFileSync(join(dir, 'mobilewright.config.ts'), '');
   assert.equal(findUserConfig(dir), 'mobilewright.config.ts');
 });
 
 test('the wrapper keeps a driver the user already set, otherwise adds MobileNextDriver', () => {
-  const src = wrapperSource('mobilewright.config.js');
+  const src = wrapperSource('mobilewright.config.js', '@mobilewright/driver-mobilenext');
   assert.match(src, /import userConfig from '\.\/mobilewright\.config\.js';/);
   assert.match(src, /import \{ MobileNextDriver \} from '@mobilewright\/driver-mobilenext';/);
-  assert.match(src, /userConfig\.driver\s*\?\s*userConfig/);
+  assert.match(src, /userConfig\.driver\s*\?\s*\{\s*\.\.\.userConfig/);
   assert.match(src, /driver: new MobileNextDriver\(\)/);
 });
 
 test("the wrapper removes MobileWright's own setup/teardown so defineConfig doesn't add them twice", () => {
-  assert.match(wrapperSource('mobilewright.config.ts'), /device-pool\[\\\\\/\]\(setup\|teardown\)\\\.js/);
+  assert.match(wrapperSource('mobilewright.config.ts', 'x'), /device-pool\[\\\\\/\]\(setup\|teardown\)\\\.js/);
 });
 
 test('setsOwnConfig spots --config and -c in the test command', () => {
@@ -47,6 +49,7 @@ function cli(dir, env) {
 test('CLI writes the wrapper next to the user config and outputs its path', () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mn dir-')));
   writeFileSync(join(dir, 'mobilewright.config.ts'), '');
+  fakePackage(join(dir, 'node_modules', '@mobilewright', 'driver-mobilenext'));
   const r = cli(dir);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const wrapper = join(dir, 'mobilewright.mobilenext.config.ts');
@@ -67,5 +70,41 @@ test('CLI does nothing when the test command picks its own config', () => {
 test('CLI fails clearly when there is no mobilewright config', () => {
   const r = cli(mkdtempSync(join(tmpdir(), 'mn-')));
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /::error::No mobilewright\.config\.\(ts\|js\|mjs\) found/);
+  assert.match(r.stdout, /::error::No mobilewright\.config\.\(ts\|js\|mts\|mjs\|cts\|cjs\) found/);
+});
+
+function fakePackage(dir) {
+  mkdirSync(join(dir, 'dist'), { recursive: true });
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ type: 'module', exports: { '.': { default: './dist/index.js' } } }));
+  writeFileSync(join(dir, 'dist', 'index.js'), '');
+}
+
+test('the wrapper sets the reporters from MW_REPORTERS, so MobileWright still adds its upload reporter after them', () => {
+  const src = wrapperSource('mobilewright.config.ts', 'x');
+  assert.match(src, /process\.env\.MW_REPORTERS/);
+  assert.match(src, /observer-reporter/);
+  // defineConfig() isn't called again when the user set a driver, so set MobileWright's html folder here.
+  assert.match(src, /outputFolder: 'mobilewright-report'/);
+});
+
+test('resolveDriver uses the project\'s own driver package when it has one', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mn-')));
+  fakePackage(join(dir, 'node_modules', '@mobilewright', 'driver-mobilenext'));
+  assert.equal(resolveDriver(dir), '@mobilewright/driver-mobilenext');
+});
+
+test('resolveDriver finds the driver that mobilewright itself depends on (pnpm, nested installs)', () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mn-')));
+  const mw = join(dir, 'node_modules', 'mobilewright');
+  fakePackage(mw);
+  fakePackage(join(mw, 'node_modules', '@mobilewright', 'driver-mobilenext'));
+  assert.equal(resolveDriver(dir), join(mw, 'node_modules', '@mobilewright', 'driver-mobilenext', 'dist', 'index.js'));
+});
+
+test('CLI fails clearly when the Mobile Next driver is not installed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mn-'));
+  writeFileSync(join(dir, 'mobilewright.config.ts'), '');
+  const r = cli(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /::error::.*npm i -D @mobilewright\/driver-mobilenext/);
 });

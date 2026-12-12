@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the user's test command. Adds --shard when sharding, the html+junit reporters
 # (plus blob when sharding) when the command sets none, and --config when the action
-# generated one.
+# generated one. With a generated config the reporters go in MW_REPORTERS instead of
+# --reporter, which would replace MobileWright's Mobile Next upload reporter.
 # Env: TEST_COMMAND, SHARD (optional, N/M), MW_CONFIG (optional), PLAYWRIGHT_JUNIT_OUTPUT_FILE,
 #      PLATFORM, DEVICE_INFO (for the header), RUNNER_DEBUG (1 = run doctor first)
 set -euo pipefail
@@ -23,10 +24,24 @@ cmd="${cmd%"${cmd##*[![:space:]]}"}"
 if [[ -n "${SHARD:-}" ]]; then
   cmd="$cmd --shard=$SHARD"
 fi
-if [[ ! "$cmd" =~ (^|[[:space:]])--reporter([=[:space:]]|$) ]]; then
+reporter_flag='(^|[[:space:]])--reporter([=[:space:]]|$)'
+user_reporter=false
+if [[ "$cmd" =~ $reporter_flag ]]; then user_reporter=true; fi
+if [[ "$user_reporter" == false ]]; then
   reporters="html,junit"
   if [[ -n "${SHARD:-}" ]]; then reporters="$reporters,blob"; fi
-  cmd="$cmd --reporter $reporters"
+  if [[ -n "${MW_CONFIG:-}" ]]; then
+    export MW_REPORTERS="$reporters"
+  else
+    cmd="$cmd --reporter $reporters"
+  fi
+fi
+if [[ "${PLATFORM:-}" == "mobilenext" && "$cmd" =~ $reporter_flag ]]; then
+  if [[ "$user_reporter" == true ]]; then
+    echo "::warning::--reporter in test-command replaces the reporter MobileWright uses to upload results, so this run won't show in the Mobile Next dashboard. Leave --reporter out (the action adds html and junit) or set reporters in your config."
+  else
+    echo "::warning::Without the generated config the action passes --reporter html,junit, which replaces the reporter MobileWright uses to upload results, so this run won't show in the Mobile Next dashboard. Keep mobilenext-auto-config on to keep the upload."
+  fi
 fi
 if [[ -n "${MW_CONFIG:-}" ]]; then
   cmd="$cmd --config $(printf '%q' "$MW_CONFIG")"

@@ -16,12 +16,15 @@ avd_key() {
 name="${REPORT_NAME:-mobilewright-report-$PLATFORM}"
 logs="${REPORT_NAME:+$REPORT_NAME-device-logs}"
 logs="${logs:-mobilewright-device-logs-$PLATFORM}"
+# Blob names follow report-name too, so two sharded jobs (e.g. a matrix) don't collide.
+blob_prefix="mobilewright-blob-$PLATFORM"
+if [[ -n "${REPORT_NAME:-}" ]]; then blob_prefix="$REPORT_NAME-blob"; fi
 blob=""
 if [[ -n "${SHARD:-}" ]]; then
   suffix="-shard-${SHARD%/*}-of-${SHARD#*/}"
   name="$name$suffix"
   logs="$logs$suffix"
-  blob="mobilewright-blob-$PLATFORM$suffix"
+  blob="$blob_prefix$suffix"
 fi
 if [[ "${MERGE_REPORTS:-}" == "true" ]]; then
   name="${REPORT_NAME:-mobilewright-report-$PLATFORM-merged}"
@@ -37,7 +40,7 @@ fi
   echo "avd-key=$(avd_key)"
   echo "blob-path=$PWD/blob-report"
   if [[ -n "$blob" ]]; then echo "blob-artifact=$blob"; fi
-  echo "blob-pattern=mobilewright-blob-$PLATFORM-shard-*"
+  echo "blob-pattern=$blob_prefix-shard-*"
   echo "blob-dir=$RUNNER_TEMP/mobilewright-blobs"
 } >> "$GITHUB_OUTPUT"
 

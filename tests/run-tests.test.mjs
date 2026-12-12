@@ -86,3 +86,24 @@ test('adds --config when the action generated one (Mobile Next)', () => {
   assert.equal(run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter list`, MW_CONFIG: '/w/my dir/mn.config.ts' }).status, 0);
   assert.deepEqual(argsOf(dir), ['--reporter', 'list', '--config', '/w/my dir/mn.config.ts']);
 });
+
+test('with the generated Mobile Next config, reporters go through the config (MW_REPORTERS), not --reporter', () => {
+  // A CLI --reporter would replace the reporter MobileWright adds to upload results to Mobile Next.
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const cmd = `bash -c 'printf "%s\\n" "$MW_REPORTERS" "$@" > "${join(dir, 'args.txt')}"' rec`;
+  assert.equal(run(dir, { TEST_COMMAND: cmd, SHARD: '1/2', MW_CONFIG: '/w/mn.config.ts' }).status, 0);
+  assert.deepEqual(argsOf(dir), ['html,junit,blob', '--shard=1/2', '--config', '/w/mn.config.ts']);
+});
+
+test('warns that a --reporter on a Mobile Next run turns off the dashboard upload', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const r = run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter list`, PLATFORM: 'mobilenext', MW_CONFIG: '/w/mn.config.ts' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /::warning::.*Mobile Next dashboard/);
+});
+
+test('no dashboard warning when the reporters go through the generated config', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const r = run(dir, { TEST_COMMAND: recorder(dir), PLATFORM: 'mobilenext', MW_CONFIG: '/w/mn.config.ts' });
+  assert.doesNotMatch(r.stdout, /::warning::/);
+});

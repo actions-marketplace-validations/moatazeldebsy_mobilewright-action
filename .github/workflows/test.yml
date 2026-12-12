@@ -112,7 +112,7 @@ jobs:
           # a just-uploaded artifact can take a few seconds to show in the API
           for i in 1 2 3 4 5 6; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' > names.txt
-            grep -qx "custom-report-shard-$SHARD-of-2" names.txt && grep -qx "mobilewright-blob-android-shard-$SHARD-of-2" names.txt && exit 0
+            grep -qx "custom-report-shard-$SHARD-of-2" names.txt && grep -qx "custom-report-blob-shard-$SHARD-of-2" names.txt && exit 0
             sleep 5
           done
           cat names.txt; exit 1
@@ -128,6 +128,7 @@ jobs:
           platform: android
           working-directory: example
           merge-reports: true
+          report-name: custom-report
       - name: One report and one summary for both shards
         env:
           GH_TOKEN: ${{ github.token }}
@@ -137,7 +138,7 @@ jobs:
           test -f "$REPORT/index.html"
           grep -q 'tests="2"' "$JUNIT" || { cat "$JUNIT"; exit 1; }
           for i in 1 2 3 4 5 6; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep -qx 'mobilewright-report-android-merged' && exit 0
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep -qx 'custom-report' && exit 0
             sleep 5
           done
           exit 1

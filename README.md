@@ -97,7 +97,9 @@ export default defineConfig({
           test-command: npx mobilewright test --workers=4
 ```
 
-The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. If your config already sets a driver, it's used as is. To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
+The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
+
+Leave `--reporter` out of `test-command` for cloud runs. A `--reporter` on the command line replaces the reporter MobileWright uses to upload results (a MobileWright limitation), so the run won't show in your Mobile Next dashboard. The action sets the html and junit reporters through the generated config instead, and warns if it sees `--reporter`.
 
 Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one with the test command, for example `test-command: npx mobilewright test --project android`.
 
@@ -139,6 +141,8 @@ jobs:
 ```
 
 Each shard uploads its own HTML report (`mobilewright-report-android-shard-1-of-3`, ...) and summary, plus a blob report for merging. The merge job (any runner, no device) combines them into `mobilewright-report-android-merged` and one summary for the whole suite.
+
+If you set `report-name` on the shards (for example to tell apart two sharded jobs in a matrix), set the same `report-name` in the merge job: it picks up only the shards with that name, and the merged report uses that name.
 
 `--shard=N/M` and the reporters are added to the end of `test-command`, so keep the mobilewright call last (for npm scripts use `npm test --`). If your `test-command` sets its own `--reporter`, include `blob` for merging. For balanced shards, set `fullyParallel: true` in your config.
 

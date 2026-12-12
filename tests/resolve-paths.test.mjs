@@ -72,9 +72,14 @@ test('the cache key still works without an Android SDK or image info', () => {
 });
 
 test('a shard run also names its blob report for merging', () => {
-  const { dir, outputs } = run({ PLATFORM: 'ios', SHARD: '2/3', REPORT_NAME: 'custom' });
+  const { dir, outputs } = run({ PLATFORM: 'ios', SHARD: '2/3' });
   assert.equal(outputs['blob-path'], `${dir}/blob-report`);
   assert.equal(outputs['blob-artifact'], 'mobilewright-blob-ios-shard-2-of-3');
+});
+
+test('a custom report-name also names the blob, so two sharded jobs (e.g. a matrix) do not collide', () => {
+  const { outputs } = run({ SHARD: '1/2', REPORT_NAME: 'android-30' });
+  assert.equal(outputs['blob-artifact'], 'android-30-blob-shard-1-of-2');
 });
 
 test('merge mode names the merged report and where the shard blobs go', () => {
@@ -84,6 +89,8 @@ test('merge mode names the merged report and where the shard blobs go', () => {
   assert.equal(outputs['blob-dir'], '/tmp/rt/mobilewright-blobs');
 });
 
-test('merge mode uses a custom report-name as is', () => {
-  assert.equal(run({ MERGE_REPORTS: 'true', REPORT_NAME: 'all-android' }).outputs.artifact, 'all-android');
+test('merge mode with a custom report-name collects that name\'s blobs and uses the name as is', () => {
+  const { outputs } = run({ MERGE_REPORTS: 'true', REPORT_NAME: 'android-30' });
+  assert.equal(outputs.artifact, 'android-30');
+  assert.equal(outputs['blob-pattern'], 'android-30-blob-shard-*');
 });
