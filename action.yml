@@ -157,14 +157,6 @@ runs:
       env:
         UDID: ${{ steps.ios.outputs.udid }}
 
-    - name: Warm up simulator
-      if: inputs.merge-reports != 'true' && inputs.platform == 'ios'
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: bash "$MW_ACTION_PATH/scripts/ios-warmup.sh"
-      env:
-        UDID: ${{ steps.ios.outputs.udid }}
-
     - name: Install app on simulator
       if: inputs.merge-reports != 'true' && inputs.platform == 'ios' && inputs.app != ''
       shell: bash
