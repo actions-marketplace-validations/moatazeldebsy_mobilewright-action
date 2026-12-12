@@ -65,6 +65,97 @@ Android only, installing an `.apk` built earlier in the job:
           android-api-level: 34
 ```
 
+### Starter workflow
+
+Everything in one file: Android split across two machines with one combined report, iOS, and real devices on Mobile Next Cloud on demand. Copy it to `.github/workflows/mobile-tests.yml`:
+
+```yaml
+name: Mobile tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Android emulator, split across 2 machines
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      # - run: ./gradlew assembleDebug   # build your app, then pass it with app:
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: android
+          shard: ${{ matrix.shard }}/2
+          test-command: npx mobilewright test --project android
+          # app: app/build/outputs/apk/debug/app-debug.apk
+
+  # One report and one summary for both Android shards
+  android-report:
+    needs: android
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: android
+          merge-reports: true
+
+  # iOS simulator
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: ios
+          test-command: npx mobilewright test --project ios
+          # app: build/MyApp.app.zip   # a simulator build (.app or zipped .app)
+
+  # Real devices on Mobile Next Cloud. Uses your plan's minutes, so manual runs only.
+  # Delete this job if you don't have a Mobile Next plan.
+  cloud:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: mobilenext
+          mobilenext-api-key: ${{ secrets.MOBILENEXT_API_KEY }}
+          test-command: npx mobilewright test --project cloud
+```
+
+It expects these projects in your `mobilewright.config.ts` (rename them in the `--project` options to match yours):
+
+```ts
+import { defineConfig } from 'mobilewright';
+
+export default defineConfig({
+  testDir: './tests',
+  bundleId: 'com.example.app',
+  retries: process.env.CI ? 1 : 0, // iOS on GitHub's Macs needs it, see Known limitations
+  fullyParallel: true,             // even shards
+  projects: [
+    { name: 'android', use: { platform: 'android', deviceType: 'emulator' } },
+    { name: 'ios', use: { platform: 'ios', deviceType: 'simulator' } },
+    { name: 'cloud', use: { platform: 'android', deviceType: 'real', installApps: ['./build/app.apk'] } },
+  ],
+});
+```
+
+To run the cloud job, add your API key as a repository secret named `MOBILENEXT_API_KEY` (see below), then start the workflow from the Actions tab with **Run workflow**.
+
 ### Mobile Next Cloud (real devices)
 
 If you have a [Mobile Next Cloud](https://mobilenext.ai/pricing) plan, run on real Android and iOS devices from a cheap `ubuntu-latest` runner. No emulator or simulator is started, and you don't need to change your config to use the cloud.
