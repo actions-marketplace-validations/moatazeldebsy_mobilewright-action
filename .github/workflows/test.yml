@@ -167,7 +167,7 @@ jobs:
   cloud:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    # With no device minutes left, MobileWright waits for a device without failing.
+    # MobileWright doesn't time out while waiting for a cloud device.
     timeout-minutes: 15
     strategy:
       fail-fast: false
