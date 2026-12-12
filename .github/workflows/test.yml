@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # weekly: catches runner image and MobileWright changes, and runs the cloud job
+  schedule:
+    - cron: '0 6 * * 1'
 
 jobs:
   unit:
@@ -160,8 +163,12 @@ jobs:
       - name: The generated Mobile Next config is removed after the run
         run: test ! -e example/mobilewright.mobilenext.config.ts
 
+  # Real devices use Mobile Next plan minutes, so only on manual and weekly runs.
   cloud:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    # With no device minutes left, MobileWright waits for a device without failing.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
