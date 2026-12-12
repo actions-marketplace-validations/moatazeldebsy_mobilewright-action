@@ -39,7 +39,7 @@ test('android on macOS is rejected', () => {
 test('unknown platform is rejected', () => {
   const r = run({ PLATFORM: 'web' });
   assert.equal(r.code, 1);
-  assert.match(r.out, /platform must be 'android', 'ios' or 'mobilenext'/);
+  assert.match(r.out, /platform must be 'android', 'ios', 'mobilenext', 'browserstack', 'saucelabs', 'testingbot' or 'lambdatest'/);
 });
 
 test('ios with an .ipa is rejected', () => {
@@ -125,7 +125,7 @@ test('merge mode runs on any runner and needs no API key or app checks', () => {
 test('merge mode still needs a known platform (it names the artifacts)', () => {
   const r = run({ MERGE_REPORTS: 'true', PLATFORM: 'web' });
   assert.equal(r.code, 1);
-  assert.match(r.out, /platform must be 'android', 'ios' or 'mobilenext'/);
+  assert.match(r.out, /platform must be 'android', 'ios', 'mobilenext', 'browserstack', 'saucelabs', 'testingbot' or 'lambdatest'/);
 });
 
 test('merge mode does not take a shard', () => {
@@ -139,3 +139,38 @@ test('android on an Arm Linux runner is rejected (no KVM there)', () => {
   assert.equal(r.code, 1);
   assert.match(r.out, /::error::.*x64 Linux runner/);
 });
+
+for (const [platform, userVar, userInput, keyVar, keyInput] of [
+  ['browserstack', 'BROWSERSTACK_USERNAME', 'browserstack-username', 'BROWSERSTACK_ACCESS_KEY', 'browserstack-access-key'],
+  ['saucelabs', 'SAUCE_USERNAME', 'saucelabs-username', 'SAUCE_ACCESS_KEY', 'saucelabs-access-key'],
+  ['testingbot', 'TESTINGBOT_KEY', 'testingbot-key', 'TESTINGBOT_SECRET', 'testingbot-secret'],
+  ['lambdatest', 'LT_USERNAME', 'lambdatest-username', 'LT_ACCESS_KEY', 'lambdatest-access-key'],
+]) {
+  const creds = { PLATFORM: platform, [userVar]: 'user', [keyVar]: `${platform}_secret_1` };
+
+  test(`${platform} with both credentials is accepted on Linux and macOS, with the secret masked`, () => {
+    const r = run({ ...creds, RUNNER_OS: 'Linux' });
+    assert.equal(r.code, 0, r.out);
+    assert.ok(r.out.includes(`::add-mask::${platform}_secret_1\n`), r.out);
+    assert.equal(run({ ...creds, RUNNER_OS: 'macOS' }).code, 0);
+  });
+
+  test(`${platform} without ${userInput} or ${keyInput} is rejected`, () => {
+    let r = run({ ...creds, [userVar]: '' });
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`platform '${platform}' needs ${userInput}`), r.out);
+    r = run({ ...creds, [keyVar]: '' });
+    assert.equal(r.code, 1);
+    assert.ok(r.out.includes(`platform '${platform}' needs ${keyInput}`), r.out);
+  });
+
+  test(`${platform} with an app input is rejected`, () => {
+    const r = run({ ...creds, APP: 'app.apk' });
+    assert.equal(r.code, 1);
+    assert.match(r.out, /::error::The app input isn't used with/);
+  });
+
+  test(`merge mode accepts ${platform}`, () => {
+    assert.equal(run({ MERGE_REPORTS: 'true', PLATFORM: platform }).code, 0);
+  });
+}

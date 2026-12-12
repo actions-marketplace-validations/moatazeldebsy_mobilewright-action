@@ -1,5 +1,5 @@
 name: 'MobileWright Test Action'
-description: 'Boot an Android emulator or iOS simulator, run MobileWright tests, and get a results summary plus the HTML report.'
+description: 'Boot an Android emulator or iOS simulator (or use a device cloud), run MobileWright tests, and get a results summary plus the HTML report.'
 author: 'moatazeldebsy'
 branding:
   icon: 'smartphone'
@@ -7,13 +7,40 @@ branding:
 
 inputs:
   platform:
-    description: "'android' (ubuntu runner), 'ios' (macOS runner) or 'mobilenext' (Mobile Next Cloud devices, any runner)."
+    description: "'android' (ubuntu runner), 'ios' (macOS runner), or a device cloud on any runner: 'mobilenext', 'browserstack', 'saucelabs', 'testingbot' or 'lambdatest'."
     required: true
   mobilenext-api-key:
     description: "Mobile Next Cloud API key, needed for platform 'mobilenext'. Pass it from a secret."
     default: ''
+  browserstack-username:
+    description: "BrowserStack username, needed for platform 'browserstack'."
+    default: ''
+  browserstack-access-key:
+    description: "BrowserStack access key, needed for platform 'browserstack'. Pass it from a secret."
+    default: ''
+  saucelabs-username:
+    description: "Sauce Labs username, needed for platform 'saucelabs'."
+    default: ''
+  saucelabs-access-key:
+    description: "Sauce Labs access key, needed for platform 'saucelabs'. Pass it from a secret."
+    default: ''
+  testingbot-key:
+    description: "TestingBot key, needed for platform 'testingbot'."
+    default: ''
+  testingbot-secret:
+    description: "TestingBot secret, needed for platform 'testingbot'. Pass it from a secret."
+    default: ''
+  lambdatest-username:
+    description: "LambdaTest (TestMu AI) username, needed for platform 'lambdatest'."
+    default: ''
+  lambdatest-access-key:
+    description: "LambdaTest (TestMu AI) access key, needed for platform 'lambdatest'. Pass it from a secret."
+    default: ''
+  cloud-auto-config:
+    description: "With a device cloud platform, run your config there without editing it (the action adds the cloud's driver)."
+    default: 'true'
   mobilenext-auto-config:
-    description: "With platform 'mobilenext', run your config on Mobile Next Cloud without editing it (the action adds MobileNextDriver)."
+    description: "Deprecated: use cloud-auto-config. 'false' still turns the generated config off."
     default: 'true'
   shard:
     description: "Run one part of the suite, e.g. '1/3', when splitting tests across machines."
@@ -91,6 +118,14 @@ runs:
         APP: ${{ inputs.app }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
+        BROWSERSTACK_USERNAME: ${{ inputs.browserstack-username }}
+        BROWSERSTACK_ACCESS_KEY: ${{ inputs.browserstack-access-key }}
+        SAUCE_USERNAME: ${{ inputs.saucelabs-username }}
+        SAUCE_ACCESS_KEY: ${{ inputs.saucelabs-access-key }}
+        TESTINGBOT_KEY: ${{ inputs.testingbot-key }}
+        TESTINGBOT_SECRET: ${{ inputs.testingbot-secret }}
+        LT_USERNAME: ${{ inputs.lambdatest-username }}
+        LT_ACCESS_KEY: ${{ inputs.lambdatest-access-key }}
         SHARD: ${{ inputs.shard }}
         MERGE_REPORTS: ${{ inputs.merge-reports }}
 
@@ -178,29 +213,39 @@ runs:
         PLATFORM: ios
         DEVICE_INFO: ${{ steps.ios.outputs.device }}
 
-    # ── Mobile Next Cloud ──────────────────────────────────
-    - name: Prepare Mobile Next config
-      id: mnconfig
-      if: inputs.merge-reports != 'true' && inputs.platform == 'mobilenext' && inputs.mobilenext-auto-config == 'true'
+    # ── Device clouds (Mobile Next, BrowserStack, Sauce Labs, TestingBot, LambdaTest) ──
+    - name: Prepare cloud config
+      id: cloudconfig
+      if: inputs.merge-reports != 'true' && contains(fromJSON('["mobilenext","browserstack","saucelabs","testingbot","lambdatest"]'), inputs.platform) && inputs.cloud-auto-config == 'true' && inputs.mobilenext-auto-config == 'true'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: node "$MW_ACTION_PATH/scripts/mobilenext-config.mjs"
+      run: node "$MW_ACTION_PATH/scripts/cloud-config.mjs"
       env:
+        PLATFORM: ${{ inputs.platform }}
         TEST_COMMAND: ${{ inputs.test-command }}
 
-    - name: Run MobileWright tests (Mobile Next Cloud)
-      if: inputs.merge-reports != 'true' && inputs.platform == 'mobilenext'
+    - name: Run MobileWright tests (device cloud)
+      if: inputs.merge-reports != 'true' && contains(fromJSON('["mobilenext","browserstack","saucelabs","testingbot","lambdatest"]'), inputs.platform)
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
       env:
         TEST_COMMAND: ${{ inputs.test-command }}
         SHARD: ${{ inputs.shard }}
+        # Each driver reads its own credentials; only the chosen platform's are set.
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
-        MW_CONFIG: ${{ steps.mnconfig.outputs.config }}
+        BROWSERSTACK_USERNAME: ${{ inputs.browserstack-username }}
+        BROWSERSTACK_ACCESS_KEY: ${{ inputs.browserstack-access-key }}
+        SAUCE_USERNAME: ${{ inputs.saucelabs-username }}
+        SAUCE_ACCESS_KEY: ${{ inputs.saucelabs-access-key }}
+        TESTINGBOT_KEY: ${{ inputs.testingbot-key }}
+        TESTINGBOT_SECRET: ${{ inputs.testingbot-secret }}
+        LT_USERNAME: ${{ inputs.lambdatest-username }}
+        LT_ACCESS_KEY: ${{ inputs.lambdatest-access-key }}
+        MW_CONFIG: ${{ steps.cloudconfig.outputs.config }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
-        PLATFORM: mobilenext
-        DEVICE_INFO: Mobile Next Cloud (see your config)
+        PLATFORM: ${{ inputs.platform }}
+        DEVICE_INFO: ${{ inputs.platform }} (see your config)
 
     # ── Android ────────────────────────────────────────────
     - name: Enable KVM
@@ -295,7 +340,7 @@ runs:
         LOGS_DIR: ${{ steps.paths.outputs.logs-dir }}
 
     - name: Upload device logs
-      if: failure() && steps.paths.outcome == 'success' && inputs.merge-reports != 'true' && inputs.platform != 'mobilenext'
+      if: failure() && steps.paths.outcome == 'success' && inputs.merge-reports != 'true' && (inputs.platform == 'android' || inputs.platform == 'ios')
       uses: actions/upload-artifact@v7
       with:
         name: ${{ steps.paths.outputs.logs-artifact }}

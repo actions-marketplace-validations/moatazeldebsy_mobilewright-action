@@ -146,22 +146,46 @@ jobs:
           done
           exit 1
 
-  # Cloud mode without the real key: the generated config must load and switch to
-  # the Mobile Next driver (--list doesn't need devices).
+  # Each device cloud without real credentials: the generated config must load and switch
+  # to the cloud's driver (--list doesn't need devices). Each cell installs only its own driver.
+  # BrowserStack and LambdaTest (TestMu AI) drivers declare mobilewright <0.1.0 as a peer, hence --legacy-peer-deps.
   cloud-config:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: mobilenext
+            install: npm ci
+          - platform: browserstack
+            install: npm ci && npm i --no-save --legacy-peer-deps @browserstack/mobilewright
+          - platform: saucelabs
+            install: npm ci && npm i --no-save @saucelabs/mobilewright-driver
+          - platform: testingbot
+            install: npm ci && npm i --no-save @testingbot/mobilewright-driver
+          - platform: lambdatest
+            install: npm ci && npm i --no-save --legacy-peer-deps @testmuai/mobilewright
     steps:
       - uses: actions/checkout@v7
       - uses: ./
         with:
-          platform: mobilenext
+          platform: ${{ matrix.platform }}
           mobilenext-api-key: dummy-key-for-config-check
+          browserstack-username: dummy
+          browserstack-access-key: dummy-key-for-config-check
+          saucelabs-username: dummy
+          saucelabs-access-key: dummy-key-for-config-check
+          testingbot-key: dummy
+          testingbot-secret: dummy-key-for-config-check
+          lambdatest-username: dummy
+          lambdatest-access-key: dummy-key-for-config-check
           working-directory: example
+          install-command: ${{ matrix.install }}
           test-command: npx mobilewright test --project mobilenext-android --list
           summary: false
           upload-report: false
-      - name: The generated Mobile Next config is removed after the run
-        run: test ! -e example/mobilewright.mobilenext.config.ts
+      - name: The generated config is removed after the run
+        run: test ! -e example/mobilewright.${{ matrix.platform }}.config.ts
 
   # Real devices use Mobile Next plan minutes, so only on manual and weekly runs.
   cloud:
