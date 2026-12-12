@@ -54,11 +54,20 @@ const escData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/
 const escProp = (s) => escData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
 // First stack frame outside node_modules: the line in the user's test.
+// GitHub workspaces end in /<repo>/<repo>; the part before differs per runner OS, so a
+// stack from a macOS shard still maps onto a Linux merge job's workspace.
+function relativeTo(file, workspace) {
+  if (!workspace) return file;
+  if (file.startsWith(`${workspace}/`)) return file.slice(workspace.length + 1);
+  const tail = `/${workspace.split('/').slice(-2).join('/')}/`;
+  const i = file.indexOf(tail);
+  return i >= 0 ? file.slice(i + tail.length) : file;
+}
+
 function testLocation(message, workspace) {
   for (const [, file, line] of message.matchAll(/at (?:[^\n(]*\()?(\/[^\s():]+):(\d+):\d+/g)) {
     if (file.includes('/node_modules/')) continue;
-    const rel = workspace && file.startsWith(`${workspace}/`) ? file.slice(workspace.length + 1) : file;
-    return { file: rel, line };
+    return { file: relativeTo(file, workspace), line };
   }
   return null;
 }
@@ -85,7 +94,7 @@ export function renderSummary({ result, platform, reportUrl, shard = '', merged 
     lines.push(
       '⚠️ No JUnit results found, so there is nothing to summarize.',
       '',
-      'Run the tests with `--reporter html,junit` (the default `test-command`) to get this summary.',
+      'The summary needs the junit reporter: leave `--reporter` out of `test-command` (the action adds html and junit), or include `junit` in it.',
       '',
       "If the tests didn't run, check the errors in the earlier steps.",
     );

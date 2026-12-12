@@ -49,7 +49,8 @@ test('renderSummary for an all-pass run has no failures table', () => {
 test('renderSummary without results explains how to get them', () => {
   const md = renderSummary({ result: null, platform: 'android', reportUrl: '' });
   assert.match(md, /No JUnit results found/);
-  assert.match(md, /--reporter html,junit/);
+  assert.match(md, /junit reporter/);
+  assert.doesNotMatch(md, /default `test-command`/);
   assert.match(md, /If the tests didn't run, check the errors in the earlier steps/);
 });
 
@@ -139,4 +140,9 @@ test('CLI prints annotations to stdout', () => {
 test('a merged run says so in the header', () => {
   const md = renderSummary({ result: parseJUnit(fixture('junit-pass.xml')), platform: 'android', reportUrl: '', merged: true });
   assert.match(md, /^## MobileWright — android \(all shards merged\)$/m);
+});
+
+test('a stack path from another runner OS (merged iOS shards on Linux) still points at the file', () => {
+  const r = { failures: [{ suite: 'a.test.ts', name: 't', message: 'Error: x\n    at /Users/runner/work/app/app/tests/a.test.ts:7:5' }] };
+  assert.match(renderAnnotations(r, { workspace: '/home/runner/work/app/app' })[0], /^::error file=tests\/a\.test\.ts,line=7,/);
 });

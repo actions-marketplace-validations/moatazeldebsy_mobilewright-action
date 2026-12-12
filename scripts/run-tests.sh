@@ -46,4 +46,8 @@ fi
 if [[ -n "${MW_CONFIG:-}" ]]; then
   cmd="$cmd --config $(printf '%q' "$MW_CONFIG")"
 fi
-bash -c "$cmd"
+status=0
+bash -c "$cmd" || status=$?
+# The generated Mobile Next config isn't needed after the run; don't leave it in the project.
+if [[ -n "${MW_CONFIG:-}" ]]; then rm -f "$MW_CONFIG"; fi
+exit "$status"

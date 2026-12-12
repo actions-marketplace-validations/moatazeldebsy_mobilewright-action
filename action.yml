@@ -281,7 +281,6 @@ runs:
       with:
         pattern: ${{ steps.paths.outputs.blob-pattern }}
         path: ${{ steps.paths.outputs.blob-dir }}
-        merge-multiple: true
 
     - name: Merge shard reports
       if: inputs.merge-reports == 'true'

@@ -24,8 +24,9 @@ export function resolveDriver(dir) {
   return null;
 }
 
+// --config anywhere, or -c after mobilewright (a -c before it belongs to bash or npx).
 export function setsOwnConfig(command) {
-  return /(^|\s)(--config(=|\s)|-c\s)/.test(command);
+  return /(^|\s)--config(=|\s)/.test(command) || /\bmobilewright\b.*\s-c\s/.test(command);
 }
 
 // defineConfig() registers the driver, adds MobileWright's device-pool setup/teardown and,

@@ -37,6 +37,9 @@ test('setsOwnConfig spots --config and -c in the test command', () => {
   assert.equal(setsOwnConfig('npx mobilewright test --config=ci.config.ts'), true);
   assert.equal(setsOwnConfig('npx mobilewright test -c ci.config.ts'), true);
   assert.equal(setsOwnConfig('npx mobilewright test --workers=4'), false);
+  // -c belongs to bash/npx here, not to mobilewright
+  assert.equal(setsOwnConfig('bash -c "npx mobilewright test"'), false);
+  assert.equal(setsOwnConfig("npx -c 'mobilewright test'"), false);
 });
 
 function cli(dir, env) {

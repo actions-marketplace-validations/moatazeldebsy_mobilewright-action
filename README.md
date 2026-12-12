@@ -97,7 +97,7 @@ export default defineConfig({
           test-command: npx mobilewright test --workers=4
 ```
 
-The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
+The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. The file is removed after the run. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
 
 Leave `--reporter` out of `test-command` for cloud runs. A `--reporter` on the command line replaces the reporter MobileWright uses to upload results (a MobileWright limitation), so the run won't show in your Mobile Next dashboard. The action sets the html and junit reporters through the generated config instead, and warns if it sees `--reporter`.
 

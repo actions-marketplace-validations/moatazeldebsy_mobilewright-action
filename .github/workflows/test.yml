@@ -157,8 +157,8 @@ jobs:
           test-command: npx mobilewright test --project mobilenext-android --list
           summary: false
           upload-report: false
-      - name: The action generated and used a Mobile Next config
-        run: grep -q 'new MobileNextDriver()' example/mobilewright.mobilenext.config.ts
+      - name: The generated Mobile Next config is removed after the run
+        run: test ! -e example/mobilewright.mobilenext.config.ts
 
   cloud:
     runs-on: ubuntu-latest

@@ -107,3 +107,12 @@ test('no dashboard warning when the reporters go through the generated config', 
   const r = run(dir, { TEST_COMMAND: recorder(dir), PLATFORM: 'mobilenext', MW_CONFIG: '/w/mn.config.ts' });
   assert.doesNotMatch(r.stdout, /::warning::/);
 });
+
+test('removes the generated config after the run and keeps the test exit code', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const cfg = join(dir, 'mobilewright.mobilenext.config.ts');
+  writeFileSync(cfg, '');
+  const r = run(dir, { TEST_COMMAND: `sh -c 'test -f "${cfg}" && exit 4' x`, MW_CONFIG: cfg });
+  assert.equal(r.status, 4, 'the config must exist during the run');
+  assert.ok(!existsSync(cfg));
+});
