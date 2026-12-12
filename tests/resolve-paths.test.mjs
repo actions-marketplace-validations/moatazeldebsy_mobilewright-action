@@ -70,3 +70,20 @@ test('the cache key still works without an Android SDK or image info', () => {
   const { outputs } = run({ AVD_CONFIG: '34-google_apis-x86_64-pixel_6' });
   assert.equal(outputs['avd-key'], 'mobilewright-avd-34-google_apis-x86_64-pixel_6-unknown-unknown-emuunknown');
 });
+
+test('a shard run also names its blob report for merging', () => {
+  const { dir, outputs } = run({ PLATFORM: 'ios', SHARD: '2/3', REPORT_NAME: 'custom' });
+  assert.equal(outputs['blob-path'], `${dir}/blob-report`);
+  assert.equal(outputs['blob-artifact'], 'mobilewright-blob-ios-shard-2-of-3');
+});
+
+test('merge mode names the merged report and where the shard blobs go', () => {
+  const { outputs } = run({ MERGE_REPORTS: 'true' });
+  assert.equal(outputs.artifact, 'mobilewright-report-android-merged');
+  assert.equal(outputs['blob-pattern'], 'mobilewright-blob-android-shard-*');
+  assert.equal(outputs['blob-dir'], '/tmp/rt/mobilewright-blobs');
+});
+
+test('merge mode uses a custom report-name as is', () => {
+  assert.equal(run({ MERGE_REPORTS: 'true', REPORT_NAME: 'all-android' }).outputs.artifact, 'all-android');
+});

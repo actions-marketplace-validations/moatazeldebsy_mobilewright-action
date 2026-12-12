@@ -15,7 +15,7 @@ writeFileSync(join(work, 'App.ipa'), '');
 function run(env) {
   const r = spawnSync('bash', [script], {
     cwd: tmpdir(),
-    env: { PATH: process.env.PATH, PLATFORM: 'android', RUNNER_OS: 'Linux', APP: '', SHARD: '', MOBILENEXT_API_KEY: '', WORKING_DIRECTORY: work, ...env },
+    env: { PATH: process.env.PATH, PLATFORM: 'android', RUNNER_OS: 'Linux', APP: '', SHARD: '', MOBILENEXT_API_KEY: '', MERGE_REPORTS: '', WORKING_DIRECTORY: work, ...env },
     encoding: 'utf8',
   });
   return { code: r.status, out: r.stdout + r.stderr };
@@ -115,4 +115,27 @@ test('the Mobile Next API key is masked in logs', () => {
   const r = run({ PLATFORM: 'mobilenext', MOBILENEXT_API_KEY: 'mn_secret_123' });
   assert.equal(r.code, 0);
   assert.match(r.out, /^::add-mask::mn_secret_123$/m);
+});
+
+test('merge mode runs on any runner and needs no API key or app checks', () => {
+  assert.equal(run({ MERGE_REPORTS: 'true', PLATFORM: 'ios', RUNNER_OS: 'Linux' }).code, 0);
+  assert.equal(run({ MERGE_REPORTS: 'true', PLATFORM: 'mobilenext', RUNNER_OS: 'Linux' }).code, 0);
+});
+
+test('merge mode still needs a known platform (it names the artifacts)', () => {
+  const r = run({ MERGE_REPORTS: 'true', PLATFORM: 'web' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /platform must be 'android', 'ios' or 'mobilenext'/);
+});
+
+test('merge mode does not take a shard', () => {
+  const r = run({ MERGE_REPORTS: 'true', SHARD: '1/2' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /merge-reports combines all shards; remove the shard input/);
+});
+
+test('android on an Arm Linux runner is rejected (no KVM there)', () => {
+  const r = run({ PLATFORM: 'android', RUNNER_OS: 'Linux', RUNNER_ARCH: 'ARM64' });
+  assert.equal(r.code, 1);
+  assert.match(r.out, /::error::.*x64 Linux runner/);
 });

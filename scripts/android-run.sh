@@ -4,6 +4,9 @@
 # Env: APP (optional .apk path), TEST_COMMAND, SHARD (optional), DEVICE_LOGS_DIR (optional)
 set -euo pipefail
 
+# A slow CI emulator can show "<app> isn't responding" popups over the app under test.
+adb shell settings put global hide_error_dialogs 1 || echo "::warning::Could not turn off system error dialogs."
+
 if [[ -n "${APP:-}" ]]; then
   echo "Installing $APP"
   adb install -r "$APP"

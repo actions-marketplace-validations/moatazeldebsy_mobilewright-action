@@ -12,9 +12,15 @@ inputs:
   mobilenext-api-key:
     description: "Mobile Next Cloud API key, needed for platform 'mobilenext'. Pass it from a secret."
     default: ''
+  mobilenext-auto-config:
+    description: "With platform 'mobilenext', run your config on Mobile Next Cloud without editing it (the action adds MobileNextDriver)."
+    default: 'true'
   shard:
     description: "Run one part of the suite, e.g. '1/3', when splitting tests across machines."
     default: ''
+  merge-reports:
+    description: "Combine the reports of all shard jobs for this platform into one HTML report and summary. Use in a job that runs after the shard jobs (needs:)."
+    default: 'false'
   cache:
     description: 'Cache npm downloads (needs a package-lock.json in working-directory).'
     default: 'true'
@@ -31,8 +37,8 @@ inputs:
     description: 'Command that installs your project dependencies.'
     default: 'npm ci'
   test-command:
-    description: 'Command that runs the tests. Keep the junit reporter for the job summary. With shard, it must end with the mobilewright call (e.g. `npm test --`), since --shard is added at the end.'
-    default: 'npx mobilewright test --reporter html,junit'
+    description: 'Command that runs the tests. Without --reporter, the action adds html,junit (plus blob when sharding). It must end with the mobilewright call (e.g. `npm test --`), since options are added at the end.'
+    default: 'npx mobilewright test'
   summary:
     description: 'Write the results to the job summary.'
     default: 'true'
@@ -81,10 +87,12 @@ runs:
       env:
         PLATFORM: ${{ inputs.platform }}
         RUNNER_OS: ${{ runner.os }}
+        RUNNER_ARCH: ${{ runner.arch }}
         APP: ${{ inputs.app }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
         SHARD: ${{ inputs.shard }}
+        MERGE_REPORTS: ${{ inputs.merge-reports }}
 
     - name: Resolve paths
       id: paths
@@ -100,10 +108,11 @@ runs:
         SHARD: ${{ inputs.shard }}
         CACHE: ${{ inputs.cache }}
         AVD_CONFIG: ${{ inputs.android-api-level }}-${{ inputs.android-target }}-${{ inputs.android-arch }}-${{ inputs.android-profile }}
+        MERGE_REPORTS: ${{ inputs.merge-reports }}
 
     - name: Start iOS simulator
       id: ios
-      if: inputs.platform == 'ios'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'ios'
       shell: bash
       run: bash "$MW_ACTION_PATH/scripts/ios-boot.sh"
       env:
@@ -127,7 +136,7 @@ runs:
 
     # ── iOS ────────────────────────────────────────────────
     - name: Wait for iOS simulator
-      if: inputs.platform == 'ios'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'ios'
       shell: bash
       run: bash "$MW_ACTION_PATH/scripts/ios-boot.sh"
       env:
@@ -135,15 +144,21 @@ runs:
         UDID: ${{ steps.ios.outputs.udid }}
 
     - name: Install MobileWright agent on simulator
-      if: inputs.platform == 'ios'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'ios'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: npx mobilewright install --device "$UDID"
+      # mobilecli's daemon sometimes doesn't start in time on a busy runner; one retry fixes it.
+      run: |
+        npx mobilewright install --device "$UDID" || {
+          echo "::warning::Installing the MobileWright agent failed, retrying once."
+          sleep 5
+          npx mobilewright install --device "$UDID"
+        }
       env:
         UDID: ${{ steps.ios.outputs.udid }}
 
     - name: Install app on simulator
-      if: inputs.platform == 'ios' && inputs.app != ''
+      if: inputs.merge-reports != 'true' && inputs.platform == 'ios' && inputs.app != ''
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: bash "$MW_ACTION_PATH/scripts/ios-install.sh"
@@ -152,7 +167,7 @@ runs:
         UDID: ${{ steps.ios.outputs.udid }}
 
     - name: Run MobileWright tests (iOS)
-      if: inputs.platform == 'ios'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'ios'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
@@ -164,8 +179,17 @@ runs:
         DEVICE_INFO: ${{ steps.ios.outputs.device }}
 
     # ── Mobile Next Cloud ──────────────────────────────────
+    - name: Prepare Mobile Next config
+      id: mnconfig
+      if: inputs.merge-reports != 'true' && inputs.platform == 'mobilenext' && inputs.mobilenext-auto-config == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: node "$MW_ACTION_PATH/scripts/mobilenext-config.mjs"
+      env:
+        TEST_COMMAND: ${{ inputs.test-command }}
+
     - name: Run MobileWright tests (Mobile Next Cloud)
-      if: inputs.platform == 'mobilenext'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'mobilenext'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
@@ -173,13 +197,14 @@ runs:
         TEST_COMMAND: ${{ inputs.test-command }}
         SHARD: ${{ inputs.shard }}
         MOBILENEXT_API_KEY: ${{ inputs.mobilenext-api-key }}
+        MW_CONFIG: ${{ steps.mnconfig.outputs.config }}
         PLAYWRIGHT_JUNIT_OUTPUT_FILE: ${{ steps.paths.outputs.junit-path }}
         PLATFORM: mobilenext
         DEVICE_INFO: Mobile Next Cloud (see your config)
 
     # ── Android ────────────────────────────────────────────
     - name: Enable KVM
-      if: inputs.platform == 'android'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'android'
       shell: bash
       run: |
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -188,7 +213,7 @@ runs:
 
     - name: Restore Android emulator snapshot
       id: avd-cache
-      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'android' && inputs.android-avd-cache == 'true'
       uses: actions/cache/restore@v6
       with:
         path: |
@@ -197,7 +222,7 @@ runs:
         key: ${{ steps.paths.outputs.avd-key }}
 
     - name: Create Android emulator snapshot
-      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
       uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: ${{ inputs.android-api-level }}
@@ -211,7 +236,7 @@ runs:
 
     # Saved right away (not at job end), so a run with failing tests still caches it.
     - name: Save Android emulator snapshot
-      if: inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'android' && inputs.android-avd-cache == 'true' && steps.avd-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
       with:
         path: |
@@ -220,7 +245,7 @@ runs:
         key: ${{ steps.avd-cache.outputs.cache-primary-key }}
 
     - name: Run MobileWright tests (Android emulator)
-      if: inputs.platform == 'android'
+      if: inputs.merge-reports != 'true' && inputs.platform == 'android'
       uses: reactivecircus/android-emulator-runner@v2
       env:
         APP: ${{ inputs.app }}
@@ -241,9 +266,28 @@ runs:
         working-directory: ${{ inputs.working-directory }}
         script: bash "$MW_ACTION_PATH/scripts/android-run.sh"
 
+    # ── Merge shard reports ────────────────────────────────
+    - name: Download shard reports
+      if: inputs.merge-reports == 'true'
+      uses: actions/download-artifact@v8
+      with:
+        pattern: ${{ steps.paths.outputs.blob-pattern }}
+        path: ${{ steps.paths.outputs.blob-dir }}
+        merge-multiple: true
+
+    - name: Merge shard reports
+      if: inputs.merge-reports == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bash "$MW_ACTION_PATH/scripts/merge-reports.sh"
+      env:
+        BLOB_DIR: ${{ steps.paths.outputs.blob-dir }}
+        REPORT_DIR: ${{ steps.paths.outputs.report-path }}
+        JUNIT_PATH: ${{ steps.paths.outputs.junit-path }}
+
     # ── Reporting ──────────────────────────────────────────
     - name: Collect iOS simulator logs
-      if: failure() && inputs.platform == 'ios' && steps.ios.outputs.udid != ''
+      if: failure() && inputs.merge-reports != 'true' && inputs.platform == 'ios' && steps.ios.outputs.udid != ''
       shell: bash
       run: bash "$MW_ACTION_PATH/scripts/ios-logs.sh"
       env:
@@ -252,11 +296,19 @@ runs:
         LOGS_DIR: ${{ steps.paths.outputs.logs-dir }}
 
     - name: Upload device logs
-      if: failure() && steps.paths.outcome == 'success' && inputs.platform != 'mobilenext'
+      if: failure() && steps.paths.outcome == 'success' && inputs.merge-reports != 'true' && inputs.platform != 'mobilenext'
       uses: actions/upload-artifact@v7
       with:
         name: ${{ steps.paths.outputs.logs-artifact }}
         path: ${{ steps.paths.outputs.logs-dir }}
+        if-no-files-found: ignore
+
+    - name: Upload shard report for merging
+      if: ${{ !cancelled() && steps.paths.outcome == 'success' && inputs.shard != '' && inputs.merge-reports != 'true' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.paths.outputs.blob-artifact }}
+        path: ${{ steps.paths.outputs.blob-path }}
         if-no-files-found: ignore
 
     - name: Upload HTML report
@@ -276,4 +328,5 @@ runs:
         JUNIT_PATH: ${{ steps.paths.outputs.junit-path }}
         PLATFORM: ${{ inputs.platform }}
         SHARD: ${{ inputs.shard }}
+        MERGED: ${{ inputs.merge-reports }}
         REPORT_URL: ${{ steps.upload.outputs.artifact-url }}

@@ -27,18 +27,6 @@ jobs:
           test-command: npx mobilewright test --project android --reporter html,junit
 
   # Probe: does the Android emulator work on Arm Linux runners? Reported, not required.
-  android-arm:
-    runs-on: ubuntu-24.04-arm
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./
-        with:
-          platform: android
-          working-directory: example
-          android-arch: arm64-v8a
-          test-command: npx mobilewright test --project android --reporter html,junit
-
   ios:
     runs-on: macos-latest
     steps:
@@ -77,8 +65,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tee names.txt
-          grep -qx 'mobilewright-report-failing-device-logs' names.txt
+          for i in 1 2 3 4 5 6; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep -qx 'mobilewright-report-failing-device-logs' && exit 0
+            sleep 5
+          done
+          exit 1
 
   mismatch:
     runs-on: ubuntu-latest
@@ -97,23 +88,76 @@ jobs:
 
   shard:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./
         with:
           platform: android
           working-directory: example
-          # multi-line on purpose: the trailing newline must not break --shard
+          # multi-line on purpose: the trailing newline must not break --shard.
+          # No --reporter: the action adds html,junit,blob for shards.
           test-command: |
-            npx mobilewright test --project android --reporter html,junit
-          shard: 1/2
+            npx mobilewright test --project android
+          shard: ${{ matrix.shard }}/2
           report-name: custom-report
-      - name: The shard's report has its own artifact name
+      - name: The shard's reports have their own artifact names
         env:
           GH_TOKEN: ${{ github.token }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | tee names.txt
-          grep -qx 'custom-report-shard-1-of-2' names.txt
+          # a just-uploaded artifact can take a few seconds to show in the API
+          for i in 1 2 3 4 5 6; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' > names.txt
+            grep -qx "custom-report-shard-$SHARD-of-2" names.txt && grep -qx "mobilewright-blob-android-shard-$SHARD-of-2" names.txt && exit 0
+            sleep 5
+          done
+          cat names.txt; exit 1
+
+  merge:
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: merge
+        uses: ./
+        with:
+          platform: android
+          working-directory: example
+          merge-reports: true
+      - name: One report and one summary for both shards
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUNIT: ${{ steps.merge.outputs.junit-path }}
+          REPORT: ${{ steps.merge.outputs.report-path }}
+        run: |
+          test -f "$REPORT/index.html"
+          grep -q 'tests="2"' "$JUNIT" || { cat "$JUNIT"; exit 1; }
+          for i in 1 2 3 4 5 6; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep -qx 'mobilewright-report-android-merged' && exit 0
+            sleep 5
+          done
+          exit 1
+
+  # Cloud mode without the real key: the generated config must load and switch to
+  # the Mobile Next driver (--list doesn't need devices).
+  cloud-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          platform: mobilenext
+          mobilenext-api-key: dummy-key-for-config-check
+          working-directory: example
+          test-command: npx mobilewright test --project mobilenext-android --list
+          summary: false
+          upload-report: false
+      - name: The action generated and used a Mobile Next config
+        run: grep -q 'new MobileNextDriver()' example/mobilewright.mobilenext.config.ts
 
   cloud:
     runs-on: ubuntu-latest
@@ -130,4 +174,4 @@ jobs:
           platform: mobilenext
           mobilenext-api-key: ${{ secrets.MOBILENEXT_API_KEY }}
           working-directory: example
-          test-command: npx mobilewright test --project mobilenext-android --reporter html,junit
+          test-command: npx mobilewright test --project mobilenext-android

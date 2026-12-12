@@ -66,24 +66,21 @@ Android only, installing an `.apk` built earlier in the job:
 
 ### Mobile Next Cloud (real devices)
 
-If you have a [Mobile Next Cloud](https://mobilenext.ai/pricing) plan, run on real Android and iOS devices from a cheap `ubuntu-latest` runner. No emulator or simulator is started.
+If you have a [Mobile Next Cloud](https://mobilenext.ai/pricing) plan, run on real Android and iOS devices from a cheap `ubuntu-latest` runner. No emulator or simulator is started, and you don't need to change your config to use the cloud.
 
 1. Add your API key as a repository secret named `MOBILENEXT_API_KEY`.
-2. Use the Mobile Next driver in `mobilewright.config.ts` when the key is set (install it with `npm i -D @mobilewright/driver-mobilenext`):
+2. Make sure your config asks for real devices, and lists your app in `installApps` (the cloud driver uploads it):
 
 ```ts
-import { defineConfig, type MobilewrightConfig } from 'mobilewright';
-import { MobileNextDriver } from '@mobilewright/driver-mobilenext';
+import { defineConfig } from 'mobilewright';
 
-const config: MobilewrightConfig = {
+export default defineConfig({
   testDir: './tests',
   bundleId: 'com.example.app',
   projects: [
     { name: 'android', use: { platform: 'android', deviceType: 'real', installApps: ['./build/app.apk'] } },
   ],
-};
-if (process.env.MOBILENEXT_API_KEY) config.driver = new MobileNextDriver();
-export default defineConfig(config);
+});
 ```
 
 3. Run it:
@@ -96,12 +93,12 @@ export default defineConfig(config);
         with:
           platform: mobilenext
           mobilenext-api-key: ${{ secrets.MOBILENEXT_API_KEY }}
-          test-command: npx mobilewright test --workers=4 --reporter html,junit
+          test-command: npx mobilewright test --workers=4
 ```
 
-The driver uploads the apps listed in `installApps`, so the `app` input isn't used here. Results also appear in your Mobile Next dashboard.
+The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. If your config already sets a driver, it's used as is. To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
 
-Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one with the test command, for example `test-command: npx mobilewright test --project android --reporter html,junit`.
+Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one with the test command, for example `test-command: npx mobilewright test --project android`.
 
 ## Faster runs
 
@@ -111,7 +108,7 @@ Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one wi
 
 **Split the suite across machines (local emulators and simulators)**
 
-One machine can only run a few emulators or simulators, so split the tests with `shard`. Each machine uploads its own report (`mobilewright-report-android-shard-1-of-3`, ...) and writes its own summary:
+One machine can only run a few emulators or simulators, so split the tests with `shard`, then combine the shards in one more job with `merge-reports: true`:
 
 ```yaml
 jobs:
@@ -127,40 +124,22 @@ jobs:
         with:
           platform: android
           shard: ${{ matrix.shard }}/3
-```
 
-`--shard=N/M` is added to the end of `test-command`, so keep the mobilewright call last (for npm scripts use `npm test --`). For balanced shards, set `fullyParallel: true` in your config. To get one combined HTML report, use MobileWright's blob reporter and merge the shards in a follow-up job:
-
-```yaml
-      # in the test job: report blobs instead of HTML
-      - uses: moatazeldebsy/mobilewright-action@v1
-        with:
-          platform: android
-          shard: ${{ matrix.shard }}/3
-          test-command: npx mobilewright test --reporter blob,junit
-          report-path: blob-report
-
-  merge-reports:
+  merge:
     needs: test
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: moatazeldebsy/mobilewright-action@v1
         with:
-          node-version: 24
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          path: all-blob-reports
-          pattern: mobilewright-report-*
-          merge-multiple: true
-      - run: npx mobilewright merge-reports --reporter html ./all-blob-reports
-      - uses: actions/upload-artifact@v7
-        with:
-          name: mobilewright-report-merged
-          path: mobilewright-report/
+          platform: android
+          merge-reports: true
 ```
+
+Each shard uploads its own HTML report (`mobilewright-report-android-shard-1-of-3`, ...) and summary, plus a blob report for merging. The merge job (any runner, no device) combines them into `mobilewright-report-android-merged` and one summary for the whole suite.
+
+`--shard=N/M` and the reporters are added to the end of `test-command`, so keep the mobilewright call last (for npm scripts use `npm test --`). If your `test-command` sets its own `--reporter`, include `blob` for merging. For balanced shards, set `fullyParallel: true` in your config.
 
 **Cloud devices: more workers, not more machines**
 
@@ -195,16 +174,17 @@ export default defineConfig({
 
 ## Known limitations
 
-- **iOS runs on simulators only.** Real iPhones can't be attached to a hosted runner, so give the action a simulator build (`.app` or a zipped `.app`). An `.ipa` can't be installed on a simulator. For real iPhones, use [Mobile Next Cloud](#mobile-next-cloud-real-devices).
-- **One local device per job.** The action starts one emulator or simulator, so `--workers` above 1 won't get more local devices. To run more at once, [split the suite across machines](#faster-runs) with `shard`. Cloud runs don't have this limit.
-- **Cloud mode needs a config change.** The action can't switch MobileWright to the Mobile Next driver for you: add `MobileNextDriver` to your config as shown in [Mobile Next Cloud](#mobile-next-cloud-real-devices).
-- **Other device clouds aren't built in.** MobileWright also has drivers for BrowserStack, Sauce Labs and TestingBot, but the action only has a mode for Mobile Next.
-- **Tested runners:** `ubuntu-latest` (x86_64) for Android and Mobile Next Cloud, `macos-latest` for iOS. Windows runners aren't supported. Arm Linux runners haven't been tested and may not support Android emulator acceleration (KVM).
-- **Sharding** adds `--shard=N/M` to the end of `test-command`, and combining shard reports into one is a separate job ([example](#faster-runs)).
-- **The first iOS run on a hosted Mac is slow:** expect 2–5 minutes of one-time simulator setup, and occasional MobileWright timeouts right after boot ([retry advice](#debugging-failures)).
-- **The emulator snapshot cache** is keyed on the API level, target, architecture and profile, not on the emulator or runner image version. If Android boots start failing after a runner image update, set `android-avd-cache: false`.
-- **Error markers** are capped at 10 per run (the summary and report list every failure), and point to a file and line only when the error includes a stack trace from your test file.
-- **Device logs:** iOS logs cover the last 30 minutes. Cloud runs have no device logs in GitHub; they're in your Mobile Next dashboard.
+Each item says where the limit comes from: **GitHub** (the hosted runners), **MobileWright** (the test framework), or **this action** (planned work, with a link to its issue).
+
+- **iOS runs on simulators only** (GitHub). Hosted runners can't attach real iPhones, so give the action a simulator build (`.app` or a zipped `.app`). An `.ipa` can't be installed on a simulator. For real iPhones, use [Mobile Next Cloud](#mobile-next-cloud-real-devices).
+- **The first iOS run on a hosted Mac is slow** (GitHub). Every fresh macOS runner spends 2–5 minutes setting up a new simulator on its first boot. The action overlaps this with installing dependencies.
+- **Occasional iOS timeouts right after boot** (MobileWright). On a busy hosted Mac, a just-booted simulator can exceed MobileWright's fixed 60-second device timeouts. Retry once on CI ([how](#debugging-failures)).
+- **At most 10 error markers per run** (GitHub). GitHub shows up to 10 error annotations per step. The job summary and HTML report list every failure. A marker points to a file and line only when the error includes a stack trace from your test file.
+- **Windows runners aren't supported** (GitHub). Use `ubuntu-latest` for Android and Mobile Next Cloud, and `macos-latest` for iOS.
+- **Android needs an x64 Linux runner** (GitHub). GitHub's Arm Linux runners (`ubuntu-24.04-arm`) have no KVM, so the emulator can't start there. The action stops with a clear error.
+- **Options are added to the end of `test-command`** (MobileWright). MobileWright reads the shard, reporters and config only from the command line, so with npm scripts use `npm test --`.
+- **One local device per job** (this action, planned: [#1](https://github.com/moatazeldebsy/mobilewright-action/issues/1)). The action starts one emulator or simulator, so `--workers` above 1 won't get more local devices. Use [`shard`](#faster-runs) to run on more machines. Cloud runs don't have this limit.
+- **Only Mobile Next is built in as a device cloud** (this action, planned: [#2](https://github.com/moatazeldebsy/mobilewright-action/issues/2)). MobileWright also has drivers for BrowserStack, Sauce Labs and TestingBot.
 
 ## Requirements
 
@@ -218,13 +198,15 @@ export default defineConfig({
 |---|---|---|
 | `platform` | required | `android` (ubuntu runner), `ios` (macOS runner) or `mobilenext` (Mobile Next Cloud, any runner) |
 | `mobilenext-api-key` | | Mobile Next Cloud API key, needed for `mobilenext`. Pass it from a secret |
+| `mobilenext-auto-config` | `true` | Run your config on Mobile Next Cloud without editing it (the action adds `MobileNextDriver`) |
 | `shard` | | Run one part of the suite, e.g. `1/3` |
+| `merge-reports` | `false` | Combine the reports of all shard jobs for this platform into one HTML report and summary. Use in a job after the shard jobs |
 | `cache` | `true` | Cache npm downloads (needs `package-lock.json`) |
 | `android-avd-cache` | `true` | Cache a booted Android emulator snapshot |
 | `working-directory` | `.` | Folder with your `mobilewright.config` file |
 | `node-version` | `24` | Node.js version (MobileWright needs 22.12 or newer) |
 | `install-command` | `npm ci` | Installs your project dependencies |
-| `test-command` | `npx mobilewright test --reporter html,junit` | Runs the tests. Keep the `junit` reporter for the summary. With `shard`, it must end with the mobilewright call (`npm test --` works, `npm test` doesn't), because `--shard` is added at the end |
+| `test-command` | `npx mobilewright test` | Runs the tests. Without `--reporter`, the action adds `html,junit` (plus `blob` when sharding). It must end with the mobilewright call (`npm test --` works, `npm test` doesn't), because options are added at the end |
 | `summary` | `true` | Write the results to the job summary |
 | `app` | | App to install first, relative to `working-directory`. Android: `.apk`. iOS: simulator `.app` or a `.zip` of one (an `.ipa` can't be installed on a simulator) |
 | `android-api-level` | `34` | Android emulator API level |

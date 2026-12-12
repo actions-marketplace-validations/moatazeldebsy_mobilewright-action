@@ -135,3 +135,8 @@ test('CLI prints annotations to stdout', () => {
   });
   assert.match(stdout, /^::error title=settings\.test\.ts › shows the "Wi-Fi" row::/m);
 });
+
+test('a merged run says so in the header', () => {
+  const md = renderSummary({ result: parseJUnit(fixture('junit-pass.xml')), platform: 'android', reportUrl: '', merged: true });
+  assert.match(md, /^## MobileWright — android \(all shards merged\)$/m);
+});

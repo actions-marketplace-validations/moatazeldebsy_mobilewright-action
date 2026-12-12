@@ -9,7 +9,6 @@
   },
   "type": "commonjs",
   "devDependencies": {
-    "@mobilewright/driver-mobilenext": "^1.1.0",
     "@mobilewright/test": "^1.1.0",
     "mobilewright": "^1.1.0"
   },

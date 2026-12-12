@@ -4,3 +4,5 @@ mobilewright-results/
 test-results/
 .superpowers/
 docs/superpowers/
+mobilewright.mobilenext.config.ts
+blob-report/

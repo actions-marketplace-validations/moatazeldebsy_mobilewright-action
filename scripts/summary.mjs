@@ -78,8 +78,9 @@ export function renderAnnotations(result, { workspace = '' } = {}) {
   return lines;
 }
 
-export function renderSummary({ result, platform, reportUrl, shard = '' }) {
-  const lines = [`## MobileWright — ${platform}${shard ? ` (shard ${shard})` : ''}`, ''];
+export function renderSummary({ result, platform, reportUrl, shard = '', merged = false }) {
+  const scope = merged ? ' (all shards merged)' : shard ? ` (shard ${shard})` : '';
+  const lines = [`## MobileWright — ${platform}${scope}`, ''];
   if (!result) {
     lines.push(
       '⚠️ No JUnit results found, so there is nothing to summarize.',
@@ -110,9 +111,9 @@ export function renderSummary({ result, platform, reportUrl, shard = '' }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { JUNIT_PATH = '', PLATFORM = '', SHARD = '', REPORT_URL = '', GITHUB_STEP_SUMMARY, GITHUB_WORKSPACE = '' } = process.env;
+  const { JUNIT_PATH = '', PLATFORM = '', SHARD = '', MERGED = '', REPORT_URL = '', GITHUB_STEP_SUMMARY, GITHUB_WORKSPACE = '' } = process.env;
   const result = JUNIT_PATH && existsSync(JUNIT_PATH) ? parseJUnit(readFileSync(JUNIT_PATH, 'utf8')) : null;
-  const md = renderSummary({ result, platform: PLATFORM, reportUrl: REPORT_URL, shard: SHARD });
+  const md = renderSummary({ result, platform: PLATFORM, reportUrl: REPORT_URL, shard: SHARD, merged: MERGED === 'true' });
   if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, md);
   else process.stdout.write(md);
   if (result) for (const line of renderAnnotations(result, { workspace: GITHUB_WORKSPACE })) console.log(line);

@@ -29,8 +29,8 @@ test('a multi-line test command with a trailing newline still gets the shard', (
 
 test('no shard leaves the command unchanged', () => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
-  assert.equal(run(dir, { TEST_COMMAND: `${recorder(dir)} a` }).status, 0);
-  assert.equal(readFileSync(join(dir, 'args.txt'), 'utf8').trim(), 'a');
+  assert.equal(run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter=list` }).status, 0);
+  assert.equal(readFileSync(join(dir, 'args.txt'), 'utf8').trim(), '--reporter=list');
 });
 
 test('removes a stale JUnit file before running', () => {
@@ -43,7 +43,7 @@ test('removes a stale JUnit file before running', () => {
 
 test('passes the test exit code through', () => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
-  assert.equal(run(dir, { TEST_COMMAND: 'exit 4' }).status, 4);
+  assert.equal(run(dir, { TEST_COMMAND: `sh -c 'exit 4' x` }).status, 4);
 });
 
 test('prints a header with platform, device and shard', () => {
@@ -59,4 +59,30 @@ test('runs mobilewright doctor first when the run has debug logging on', () => {
     env: { PATH: `${dir}:${process.env.PATH}`, TEST_COMMAND: 'true', RUNNER_DEBUG: '1', PLAYWRIGHT_JUNIT_OUTPUT_FILE: join(dir, 'j.xml') } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(join(dir, 'npx.log'), 'utf8'), /npx --no-install mobilewright doctor/);
+});
+
+const argsOf = (dir) => readFileSync(join(dir, 'args.txt'), 'utf8').trim().split('\n');
+
+test('adds the html and junit reporters when the command has none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  assert.equal(run(dir, { TEST_COMMAND: recorder(dir) }).status, 0);
+  assert.deepEqual(argsOf(dir), ['--reporter', 'html,junit']);
+});
+
+test('adds the blob reporter too when sharding, so shards can be merged', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  assert.equal(run(dir, { TEST_COMMAND: recorder(dir), SHARD: '1/2' }).status, 0);
+  assert.deepEqual(argsOf(dir), ['--shard=1/2', '--reporter', 'html,junit,blob']);
+});
+
+test('leaves the reporters alone when the command sets its own', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  assert.equal(run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter=list`, SHARD: '1/2' }).status, 0);
+  assert.deepEqual(argsOf(dir), ['--reporter=list', '--shard=1/2']);
+});
+
+test('adds --config when the action generated one (Mobile Next)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  assert.equal(run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter list`, MW_CONFIG: '/w/my dir/mn.config.ts' }).status, 0);
+  assert.deepEqual(argsOf(dir), ['--reporter', 'list', '--config', '/w/my dir/mn.config.ts']);
 });
