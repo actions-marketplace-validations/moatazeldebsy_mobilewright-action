@@ -230,7 +230,7 @@ The generated config creates the driver with its default options, so the app und
 
 For other driver options (region, build name, tunnels), set the driver in your config, and the action uses it as is.
 
-The BrowserStack (0.2.0) and LambdaTest (0.1.0) drivers still list MobileWright below 0.1.0 as their peer, so `npm install` refuses them next to MobileWright 1.x. Install them with `npm i -D --legacy-peer-deps <package>`. Both load with MobileWright 1.x. The action's CI checks that each of these clouds' generated config loads, but doesn't run tests on their real devices.
+The BrowserStack (0.2.0) and LambdaTest (0.1.0) drivers still list MobileWright below 0.1.0 as their peer, so `npm install` refuses them next to MobileWright 1.x. Install them with `npm i -D --legacy-peer-deps <package>`. Both load with MobileWright 1.x. `--legacy-peer-deps` also removes the peers npm installed for MobileWright, so first add `playwright` and `@playwright/test` as dev dependencies of your own (`npm i -D playwright @playwright/test`), or MobileWright fails with `Cannot find package 'playwright'`. The action's CI checks that each of these clouds' generated config loads, but doesn't run tests on their real devices.
 
 ## Faster runs
 

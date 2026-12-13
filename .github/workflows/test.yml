@@ -149,6 +149,7 @@ jobs:
   # Each device cloud without real credentials: the generated config must load and switch
   # to the cloud's driver (--list doesn't need devices). Each cell installs only its own driver.
   # BrowserStack and LambdaTest (TestMu AI) drivers declare mobilewright <0.1.0 as a peer, hence --legacy-peer-deps.
+  # That flag drops auto-installed peers, so example/package.json lists playwright and @playwright/test itself.
   cloud-config:
     runs-on: ubuntu-latest
     strategy:
