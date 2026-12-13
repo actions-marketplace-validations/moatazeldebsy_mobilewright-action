@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/release/moatazeldebsy/mobilewright-action.svg)](https://github.com/moatazeldebsy/mobilewright-action/releases)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-MobileWright%20Test%20Action-blue?logo=github)](https://github.com/marketplace/actions/mobilewright-test-action)
 
-Run [MobileWright](https://github.com/mobile-next/mobilewright) mobile tests on GitHub Actions with one step: it boots an **Android emulator** or **iOS simulator** (or uses real devices in **[Mobile Next Cloud](https://mobilenext.ai/pricing)**), installs your app, runs your tests, writes the results to the run page, and uploads the HTML report.
+Run [MobileWright](https://github.com/mobile-next/mobilewright) mobile tests on GitHub Actions with one step: it boots an **Android emulator** or **iOS simulator** (or uses real devices in **[Mobile Next Cloud](https://mobilenext.ai/pricing)**, **BrowserStack**, **Sauce Labs**, **TestingBot** or **LambdaTest**), installs your app, runs your tests, writes the results to the run page, and uploads the HTML report.
 
 ### What is MobileWright?
 
@@ -18,9 +18,9 @@ MobileWright needs a device that is already running. It does not start one, and 
 
 This action does that setup for you:
 
-1. Checks your inputs against the runner (Android needs `ubuntu-latest`, iOS needs `macos-latest`, Mobile Next Cloud runs anywhere).
+1. Checks your inputs against the runner (Android needs `ubuntu-latest`, iOS needs `macos-latest`, device clouds run anywhere).
 2. Sets up Node.js and installs your project, with the npm cache.
-3. Boots an Android emulator (with KVM acceleration and a cached snapshot) or an iOS simulator (started while dependencies install, with MobileWright's agent installed up front). With Mobile Next Cloud, no local device is started.
+3. Boots an Android emulator (with KVM acceleration and a cached snapshot) or an iOS simulator (started while dependencies install, with MobileWright's agent installed up front). With a device cloud, no local device is started.
 4. Installs your app, if you give it one.
 5. Runs `npx mobilewright test`.
 6. Writes a summary to the run page and uploads the HTML report, even when tests fail.
@@ -191,11 +191,46 @@ export default defineConfig({
 
 Set `timeout-minutes` on cloud jobs. MobileWright can wait a long time for a cloud device without failing (we saw an iOS run wait over 10 minutes), and without a timeout the job runs until GitHub's 6-hour limit. When your plan is out of minutes, the run fails right away with `insufficient_credits — No minutes remaining`.
 
-The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. The file is removed after the run. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `mobilenext-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
+The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. The file is removed after the run. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `cloud-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
 
 Leave `--reporter` out of `test-command` for cloud runs. A `--reporter` on the command line replaces the reporter MobileWright uses to upload results (a MobileWright limitation), so the run won't show in your Mobile Next dashboard. The action sets the html and junit reporters through the generated config instead, and warns if it sees `--reporter`.
 
 Your `mobilewright.config.ts` stays as it is. If it uses `projects`, pick one with the test command, for example `test-command: npx mobilewright test --project android`.
+
+### BrowserStack, Sauce Labs, TestingBot and LambdaTest
+
+These clouds work the same way as Mobile Next Cloud. Set `platform`, pass the credentials from secrets, and the action generates `mobilewright.<platform>.config.ts`, which adds the cloud's driver to your config. Your config's projects choose the devices (`deviceName`, `osVersion`, `deviceType`). Unlike Mobile Next, these drivers don't ship with `mobilewright`, so add the one you use to your project:
+
+| `platform` | Driver package | Credential inputs | Secrets to create |
+|---|---|---|---|
+| `browserstack` | `@browserstack/mobilewright` | `browserstack-username`, `browserstack-access-key` | `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` |
+| `saucelabs` | `@saucelabs/mobilewright-driver` | `saucelabs-username`, `saucelabs-access-key` | `SAUCE_USERNAME`, `SAUCE_ACCESS_KEY` |
+| `testingbot` | `@testingbot/mobilewright-driver` | `testingbot-key`, `testingbot-secret` | `TESTINGBOT_KEY`, `TESTINGBOT_SECRET` |
+| `lambdatest` | `@testmuai/mobilewright` (LambdaTest is now TestMu AI) | `lambdatest-username`, `lambdatest-access-key` | `LT_USERNAME`, `LT_ACCESS_KEY` |
+
+```yaml
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: moatazeldebsy/mobilewright-action@v1
+        with:
+          platform: saucelabs
+          saucelabs-username: ${{ secrets.SAUCE_USERNAME }}
+          saucelabs-access-key: ${{ secrets.SAUCE_ACCESS_KEY }}
+          test-command: npx mobilewright test --project android
+```
+
+The generated config creates the driver with its default options, so the app under test comes from where that driver looks without options. The action's `app` input isn't used with any of them:
+
+- **BrowserStack:** the `BROWSERSTACK_APP` env var on the step (a local path, `https://` URL or `bs://` id).
+- **Sauce Labs:** `installApps` in your config.
+- **TestingBot:** the driver's `apps` option. Set the driver in your config yourself; the action then uses your config as is.
+- **LambdaTest:** the `TESTMU_APP` env var on the step (an `lt://` id, local path or `https://` URL). Every LambdaTest session needs an app.
+
+For other driver options (region, build name, tunnels), set the driver in your config, and the action uses it as is.
+
+The BrowserStack (0.2.0) and LambdaTest (0.1.0) drivers still list MobileWright below 0.1.0 as their peer, so `npm install` refuses them next to MobileWright 1.x. Install them with `npm i -D --legacy-peer-deps <package>`. Both load with MobileWright 1.x. `--legacy-peer-deps` also removes the peers npm installed for MobileWright, so first add `playwright` and `@playwright/test` as dev dependencies of your own (`npm i -D playwright @playwright/test`), or MobileWright fails with `Cannot find package 'playwright'`. The action's CI checks that each of these clouds' generated config loads, but doesn't run tests on their real devices.
 
 ## Faster runs
 
@@ -242,7 +277,7 @@ If you set `report-name` on the shards (for example to tell apart two sharded jo
 
 **Cloud devices: more workers, not more machines**
 
-With Mobile Next Cloud the devices run elsewhere, so one runner can drive many. Raise `--workers` in `test-command` up to the number of parallel devices in your plan, and make sure tests don't share backend state (for example, give each test its own account).
+With a device cloud the devices run elsewhere, so one runner can drive many. Raise `--workers` in `test-command` up to the number of parallel devices in your plan, and make sure tests don't share backend state (for example, give each test its own account).
 
 **Other tips**
 - Build the app in its own job and pass it as an artifact, so a failed build fails fast and test reruns don't rebuild.
@@ -257,7 +292,7 @@ When tests fail, the action gives you:
 - **Error markers on the code.** Each failed test (up to 10) shows as an error on its test file and line, on the run page and in the pull request's "Files changed" view.
 - **The job summary.** Every failed test with the start of its error.
 - **The HTML report** (`mobilewright-report-<platform>` artifact), with a screenshot of the device at the moment each test failed. Add `viewTree: 'on-failure'` to your config to also attach the screen's accessibility tree.
-- **Device logs** (`mobilewright-device-logs-<platform>` artifact, only when tests fail). Android: the emulator's `logcat`. iOS: the simulator's system log since boot, any crash reports, and `mobilecli-daemon.log` (MobileWright's connection to the simulator; look here for dropped connections). Use them when the app crashed or the device misbehaved. With Mobile Next Cloud, device logs are in your Mobile Next dashboard.
+- **Device logs** (`mobilewright-device-logs-<platform>` artifact, only when tests fail). Android: the emulator's `logcat`. iOS: the simulator's system log since boot, any crash reports, and `mobilecli-daemon.log` (MobileWright's connection to the simulator; look here for dropped connections). Use them when the app crashed or the device misbehaved. With a device cloud, device logs are in that cloud's dashboard.
 - **A header line** at the start of the test step, with platform, device, OS version, shard and Node.js version.
 
 **More detail:** re-run the job with **"Re-run jobs" → "Enable debug logging"**. The action then also turns on MobileWright's debug output (`DEBUG=mw:*`) and prints `mobilewright doctor` before the tests.
@@ -280,15 +315,14 @@ Each item says where the limit comes from: **GitHub** (the hosted runners), **Mo
 - **Cloud runs can wait a long time for a device** (MobileWright). MobileWright doesn't time out while waiting for a cloud device, so set `timeout-minutes` on cloud jobs ([example](#mobile-next-cloud-real-devices)).
 - **iOS needs test retries on hosted Macs** (MobileWright). MobileWright's connection to the simulator drops or times out often enough on GitHub's Mac runners that about half of runs without retries fail. Set `retries: 1` on CI ([how](#debugging-failures)). Warming up the simulator before the tests didn't help in our measurements.
 - **At most 10 error markers per run** (GitHub). GitHub shows up to 10 error annotations per step. The job summary and HTML report list every failure. A marker points to a file and line only when the error includes a stack trace from your test file.
-- **Windows runners aren't supported** (GitHub). Use `ubuntu-latest` for Android and Mobile Next Cloud, and `macos-latest` for iOS.
+- **Windows runners aren't supported** (GitHub). Use `ubuntu-latest` for Android and device clouds, and `macos-latest` for iOS.
 - **Android needs an x64 Linux runner** (GitHub). GitHub's Arm Linux runners (`ubuntu-24.04-arm`) have no KVM, so the emulator can't start there. The action stops with a clear error.
 - **Options are added to the end of `test-command`** (MobileWright). MobileWright reads the shard, reporters and config only from the command line, so with npm scripts use `npm test --`.
 - **One local device per job** (this action, planned: [#1](https://github.com/moatazeldebsy/mobilewright-action/issues/1)). The action starts one emulator or simulator, so `--workers` above 1 won't get more local devices. Use [`shard`](#faster-runs) to run on more machines. Cloud runs don't have this limit.
-- **Only Mobile Next is built in as a device cloud** (this action, planned: [#2](https://github.com/moatazeldebsy/mobilewright-action/issues/2)). MobileWright also has drivers for BrowserStack, Sauce Labs and TestingBot.
 
 ## Requirements
 
-- GitHub-hosted runners: `ubuntu-latest` (Android, Mobile Next Cloud) or `macos-latest` (iOS).
+- GitHub-hosted runners: `ubuntu-latest` (Android, device clouds) or `macos-latest` (iOS).
 - Self-hosted runners: Actions Runner 2.327.1 or newer (the actions used here run on Node.js 24).
 - MobileWright: the action uses the version in your project's `package.json`. It's tested with MobileWright 1.x (currently 1.1.0), which needs Node.js 22.12 or newer. New MobileWright releases are tested here automatically.
 
@@ -296,9 +330,14 @@ Each item says where the limit comes from: **GitHub** (the hosted runners), **Mo
 
 | Input | Default | Description |
 |---|---|---|
-| `platform` | required | `android` (ubuntu runner), `ios` (macOS runner) or `mobilenext` (Mobile Next Cloud, any runner) |
+| `platform` | required | `android` (ubuntu runner), `ios` (macOS runner), or a device cloud on any runner: `mobilenext`, `browserstack`, `saucelabs`, `testingbot` or `lambdatest` |
 | `mobilenext-api-key` | | Mobile Next Cloud API key, needed for `mobilenext`. Pass it from a secret |
-| `mobilenext-auto-config` | `true` | Run your config on Mobile Next Cloud without editing it (the action adds `MobileNextDriver`) |
+| `browserstack-username`, `browserstack-access-key` | | BrowserStack credentials, needed for `browserstack`. Pass the key from a secret |
+| `saucelabs-username`, `saucelabs-access-key` | | Sauce Labs credentials, needed for `saucelabs`. Pass the key from a secret |
+| `testingbot-key`, `testingbot-secret` | | TestingBot credentials, needed for `testingbot`. Pass the secret from a secret |
+| `lambdatest-username`, `lambdatest-access-key` | | LambdaTest (TestMu AI) credentials, needed for `lambdatest`. Pass the key from a secret |
+| `cloud-auto-config` | `true` | Run your config on the device cloud without editing it (the action adds the cloud's driver) |
+| `mobilenext-auto-config` | `true` | Deprecated, use `cloud-auto-config`. `false` still turns the generated config off |
 | `shard` | | Run one part of the suite, e.g. `1/3` |
 | `merge-reports` | `false` | Combine the reports of all shard jobs for this platform into one HTML report and summary. Use in a job after the shard jobs |
 | `cache` | `true` | Cache npm downloads (needs `package-lock.json`) |

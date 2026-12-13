@@ -102,6 +102,21 @@ test('warns that a --reporter on a Mobile Next run turns off the dashboard uploa
   assert.match(r.stdout, /::warning::.*Mobile Next dashboard/);
 });
 
+for (const [platform, label] of [['browserstack', 'BrowserStack'], ['saucelabs', 'Sauce Labs'], ['testingbot', 'TestingBot'], ['lambdatest', 'LambdaTest']]) {
+  test(`warns that a --reporter on a ${platform} run can turn off the dashboard upload`, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+    const r = run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter list`, PLATFORM: platform, MW_CONFIG: '/w/c.config.ts' });
+    assert.equal(r.status, 0);
+    assert.ok(r.stdout.includes(`the ${label} dashboard`), r.stdout);
+  });
+}
+
+test('no dashboard warning for local devices', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const r = run(dir, { TEST_COMMAND: `${recorder(dir)} --reporter list`, PLATFORM: 'android' });
+  assert.doesNotMatch(r.stdout, /::warning::/);
+});
+
 test('no dashboard warning when the reporters go through the generated config', () => {
   const dir = mkdtempSync(join(tmpdir(), 'rt-'));
   const r = run(dir, { TEST_COMMAND: recorder(dir), PLATFORM: 'mobilenext', MW_CONFIG: '/w/mn.config.ts' });

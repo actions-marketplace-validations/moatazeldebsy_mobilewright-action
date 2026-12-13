@@ -5,9 +5,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, realpa
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findUserConfig, wrapperSource, setsOwnConfig, resolveDriver } from '../scripts/mobilenext-config.mjs';
+import { findUserConfig, wrapperSource, setsOwnConfig, resolveDriver, PROVIDERS } from '../scripts/cloud-config.mjs';
 
-const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'mobilenext-config.mjs');
+const script = join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'cloud-config.mjs');
 
 test('findUserConfig uses the same order as MobileWright (.ts, .js, .mts, .mjs, .cts, .cjs)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mn-'));
@@ -110,4 +110,45 @@ test('CLI fails clearly when the Mobile Next driver is not installed', () => {
   const r = cli(dir);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /::error::.*npm i -D @mobilewright\/driver-mobilenext/);
+});
+
+for (const [platform, importName, expr, pkg] of [
+  ['browserstack', 'browserStackDriver', 'browserStackDriver()', '@browserstack/mobilewright'],
+  ['saucelabs', 'sauceLabsDriver', 'sauceLabsDriver()', '@saucelabs/mobilewright-driver'],
+  ['testingbot', 'TestingBotDriver', 'new TestingBotDriver()', '@testingbot/mobilewright-driver'],
+  ['lambdatest', 'testMuDriver', 'testMuDriver()', '@testmuai/mobilewright'],
+]) {
+  test(`the ${platform} wrapper imports and creates its driver`, () => {
+    assert.equal(PROVIDERS[platform].pkg, pkg);
+    const src = wrapperSource('mobilewright.config.ts', pkg, platform);
+    assert.ok(src.includes(`import { ${importName} } from '${pkg}';`), src);
+    assert.ok(src.includes(`driver: ${expr},`), src);
+    assert.ok(src.includes(`platform '${platform}'`), src);
+  });
+
+  test(`CLI writes mobilewright.${platform}.config.ts when the ${platform} driver is installed`, () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cloud-')));
+    writeFileSync(join(dir, 'mobilewright.config.ts'), '');
+    fakePackage(join(dir, 'node_modules', ...pkg.split('/')));
+    const r = cli(dir, { PLATFORM: platform });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.outputs, `config=${join(dir, `mobilewright.${platform}.config.ts`)}\n`);
+  });
+
+  test(`CLI names the ${platform} package when its driver is missing (no fallback through mobilewright)`, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cloud-'));
+    writeFileSync(join(dir, 'mobilewright.config.ts'), '');
+    const mw = join(dir, 'node_modules', 'mobilewright');
+    fakePackage(mw);
+    fakePackage(join(mw, 'node_modules', ...pkg.split('/')));
+    const r = cli(dir, { PLATFORM: platform });
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes(`npm i -D ${pkg}`), r.stdout);
+  });
+}
+
+test('CLI rejects an unknown cloud', () => {
+  const r = cli(mkdtempSync(join(tmpdir(), 'cloud-')), { PLATFORM: 'nope' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /::error::No device cloud named 'nope'/);
 });
