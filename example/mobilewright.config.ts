@@ -9,6 +9,9 @@ export default defineConfig({
   // Simulators on CI runners are sometimes slow right after boot; retry once there.
   retries: process.env.CI ? 1 : 0,
   fullyParallel: true,
+  // Fail after 5 minutes without a cloud device instead of MobileWright's default 15,
+  // which is as long as the CI cloud job may run.
+  use: { allocationTimeout: 5 * 60_000 },
   projects: [
     { name: 'android', use: { platform: 'android', bundleId: 'com.android.settings', deviceType: 'emulator' } },
     { name: 'ios', use: { platform: 'ios', bundleId: 'com.apple.Preferences', deviceType: 'simulator' } },

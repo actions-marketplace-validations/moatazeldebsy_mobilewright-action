@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -129,5 +129,26 @@ test('removes the generated config after the run and keeps the test exit code', 
   writeFileSync(cfg, '');
   const r = run(dir, { TEST_COMMAND: `sh -c 'test -f "${cfg}" && exit 4' x`, MW_CONFIG: cfg });
   assert.equal(r.status, 4, 'the config must exist during the run');
+  assert.ok(!existsSync(cfg));
+});
+
+test('a cancel (SIGINT) reaches the test command, which can finish its report before the script exits', async () => {
+  // GitHub cancels a step by signalling only the step's own process, so without forwarding,
+  // MobileWright is force-killed later and never tells the device cloud the run ended.
+  const dir = mkdtempSync(join(tmpdir(), 'rt-'));
+  const cfg = join(dir, 'mobilewright.mobilenext.config.ts');
+  writeFileSync(cfg, '');
+  const cmd = `bash -c 'trap "echo interrupted > \\"${join(dir, 'got.txt')}\\"; exit 130" INT; touch "${join(dir, 'ready')}"; for i in $(seq 100); do sleep 0.1; done'`;
+  const child = spawn('bash', [script], { cwd: dir,
+    env: { PATH: process.env.PATH, SHARD: '', TEST_COMMAND: cmd, MW_CONFIG: cfg, PLAYWRIGHT_JUNIT_OUTPUT_FILE: join(dir, 'j.xml') } });
+  const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  for (let i = 0; i < 100 && !existsSync(join(dir, 'ready')); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(existsSync(join(dir, 'ready')), 'the test command never started');
+  child.kill('SIGINT');
+  const timeout = setTimeout(() => child.kill('SIGKILL'), 5000);
+  const code = await exited;
+  clearTimeout(timeout);
+  assert.equal(readFileSync(join(dir, 'got.txt'), 'utf8').trim(), 'interrupted');
+  assert.equal(code, 130);
   assert.ok(!existsSync(cfg));
 });
