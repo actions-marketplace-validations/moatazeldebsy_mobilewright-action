@@ -55,7 +55,20 @@ if [[ -n "${MW_CONFIG:-}" ]]; then
   cmd="$cmd --config $(printf '%q' "$MW_CONFIG")"
 fi
 status=0
-bash -c "$cmd" || status=$?
+# GitHub cancels a step by signalling only this script, then force-kills what is left, so the
+# test command would never hear of it and a device cloud would show the run as running forever.
+# Run it as its own job (process group) and pass a cancel on to the whole group, like Ctrl+C,
+# so MobileWright can stop and report the run as ended.
+set -m
+bash -c "$cmd" &
+child=$!
+trap 'kill -INT -- "-$child" 2>/dev/null || true' INT TERM
+while :; do
+  wait "$child" && status=0 || status=$?
+  # A trapped signal interrupts wait; keep waiting until the test command itself has exited.
+  kill -0 "$child" 2>/dev/null || break
+done
+trap - INT TERM
 # The generated Mobile Next config isn't needed after the run; don't leave it in the project.
 if [[ -n "${MW_CONFIG:-}" ]]; then rm -f "$MW_CONFIG"; fi
 exit "$status"

@@ -228,7 +228,8 @@ runs:
       if: inputs.merge-reports != 'true' && contains(fromJSON('["mobilenext","browserstack","saucelabs","testingbot","lambdatest"]'), inputs.platform)
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: bash "$MW_ACTION_PATH/scripts/run-tests.sh"
+      # exec: a cancel signals the step's shell only, so the script must be that shell to pass it on.
+      run: exec bash "$MW_ACTION_PATH/scripts/run-tests.sh"
       env:
         TEST_COMMAND: ${{ inputs.test-command }}
         SHARD: ${{ inputs.shard }}

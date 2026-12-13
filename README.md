@@ -189,7 +189,7 @@ export default defineConfig({
           test-command: npx mobilewright test --workers=4
 ```
 
-Set `timeout-minutes` on cloud jobs. MobileWright can wait a long time for a cloud device without failing (we saw an iOS run wait over 10 minutes), and without a timeout the job runs until GitHub's 6-hour limit. When your plan is out of minutes, the run fails right away with `insufficient_credits — No minutes remaining`.
+MobileWright waits up to 15 minutes for a cloud device before it fails (we saw iOS runs on a Hobby plan never get one). Set `use: { allocationTimeout: 5 * 60_000 }` in your config to give up sooner with `device allocation timed out`, and keep `timeout-minutes` on the job above that wait as a backstop. When your plan is out of minutes, the run fails right away with `insufficient_credits — No minutes remaining`. If the job is cancelled, the action passes the cancel on to MobileWright so it can stop the run cleanly.
 
 The action generates `mobilewright.mobilenext.config.ts` next to your config: it loads your config and adds `MobileNextDriver`, and the tests run with `--config` pointing at it. The file is removed after the run. If your config already sets a driver, it's used as is. The driver comes with `mobilewright`; with pnpm, if the action can't find it, add it with `npm i -D @mobilewright/driver-mobilenext` (or your package manager's equivalent). To manage the driver yourself, set `cloud-auto-config: false`, or pass your own `--config` in `test-command`. The `app` input isn't used here, and results also appear in your Mobile Next dashboard.
 
@@ -312,7 +312,7 @@ Each item says where the limit comes from: **GitHub** (the hosted runners), **Mo
 
 - **iOS runs on simulators only** (GitHub). Hosted runners can't attach real iPhones, so give the action a simulator build (`.app` or a zipped `.app`). An `.ipa` can't be installed on a simulator. For real iPhones, use [Mobile Next Cloud](#mobile-next-cloud-real-devices).
 - **The first iOS run on a hosted Mac is slow** (GitHub). Every fresh macOS runner spends 2–5 minutes setting up a new simulator on its first boot. The action overlaps this with installing dependencies.
-- **Cloud runs can wait a long time for a device** (MobileWright). MobileWright doesn't time out while waiting for a cloud device, so set `timeout-minutes` on cloud jobs ([example](#mobile-next-cloud-real-devices)).
+- **Cloud runs can wait a long time for a device** (MobileWright). MobileWright waits up to 15 minutes for a cloud device by default. Lower it with `use.allocationTimeout` and set `timeout-minutes` on cloud jobs ([example](#mobile-next-cloud-real-devices)).
 - **iOS needs test retries on hosted Macs** (MobileWright). MobileWright's connection to the simulator drops or times out often enough on GitHub's Mac runners that about half of runs without retries fail. Set `retries: 1` on CI ([how](#debugging-failures)). Warming up the simulator before the tests didn't help in our measurements.
 - **At most 10 error markers per run** (GitHub). GitHub shows up to 10 error annotations per step. The job summary and HTML report list every failure. A marker points to a file and line only when the error includes a stack trace from your test file.
 - **Windows runners aren't supported** (GitHub). Use `ubuntu-latest` for Android and device clouds, and `macos-latest` for iOS.
