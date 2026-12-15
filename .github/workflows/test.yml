@@ -13,7 +13,7 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -22,7 +22,7 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: ./
         with:
           platform: android
@@ -33,7 +33,7 @@ jobs:
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: ./
         with:
           platform: ios
@@ -45,7 +45,7 @@ jobs:
     env:
       EXPECT_FAIL: '1'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - id: run
         uses: ./
         continue-on-error: true
@@ -77,7 +77,7 @@ jobs:
   mismatch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - id: run
         uses: ./
         continue-on-error: true
@@ -96,7 +96,7 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: ./
         with:
           platform: android
@@ -124,7 +124,7 @@ jobs:
     needs: shard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - id: merge
         uses: ./
         with:
@@ -167,7 +167,7 @@ jobs:
           - platform: lambdatest
             install: npm ci && npm i --no-save --legacy-peer-deps @testmuai/mobilewright
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: ./
         with:
           platform: ${{ matrix.platform }}
@@ -201,7 +201,7 @@ jobs:
     env:
       MOBILENEXT_API_KEY: ${{ secrets.MOBILENEXT_API_KEY }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - name: Skip without a Mobile Next API key
         if: env.MOBILENEXT_API_KEY == ''
         run: echo "::notice::MOBILENEXT_API_KEY secret not set, skipping the cloud test."
