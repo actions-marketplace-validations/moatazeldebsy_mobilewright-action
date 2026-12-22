@@ -10,7 +10,7 @@
   "type": "commonjs",
   "devDependencies": {
     "@mobilewright/test": "^1.1.0",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "mobilewright": "^1.1.0",
     "playwright": "^1.66.0"
   },
